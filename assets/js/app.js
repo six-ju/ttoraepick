@@ -529,7 +529,7 @@
       + '</div>'
       + ((p.source === 'coupang' || offers.some(o => o.source === 'coupang')) ? '<p class="d-disc">' + esc(META.site.disclosure) + '</p>' : '<p class="d-disc">구매하기를 누르면 판매처 상품 페이지로 이동합니다.</p>')
       + '</div></div>'
-      + '<div class="d-sec"><div class="tp-slot" data-slot="detail_bottom"></div><div id="dRel"></div></div>';
+      + '<div class="d-sec"><div class="tp-slot" data-slot="detail_bottom"></div><div id="dRel"></div><div id="dNext"></div></div>';
   }
   function offersHtml(p, offers) {
     if (offers.length < 2) return '';
@@ -552,6 +552,19 @@
       rel.dataset.done = 1;
       rel.innerHTML = '<h4>같은 카테고리 인기 상품</h4><div class="rel">' + p.related.map((r, i) => cardHtml(r, i, { rank: false }).replace('data-open=', 'data-rel=')).join('') + '</div>';
       bindImgs(rel);
+    }
+    const nx = $('#dNext', sheet);
+    if (nx && !nx.dataset.done) { // 다음 페이지로 이어보기: 같은 또래 검색어 + 순위·리포트·가이드 링크
+      nx.dataset.done = 1;
+      const ag = state.age !== 'all' ? state.age : Object.keys(p.ages || {}).sort((a, b) => a - b)[0];
+      const lk = (h, t) => '<a class="kw-chip" href="' + h + '">' + t + '</a>';
+      nx.innerHTML = '<h4>' + (ag ? ageName(ag) + ' ' : '') + '더 둘러보기</h4><div class="chips">'
+        + (ag ? lk('/best/' + ag + '.html', ageName(ag) + ' 인기 순위') + lk('/trends/' + ag + '.html', ageName(ag) + ' 트렌드 리포트') : lk('/best/index.html', '연령별 인기 순위') + lk('/trends/index.html', '트렌드 리포트'))
+        + lk('/guide/', '구매 가이드') + '</div><div class="chips" id="dKw" style="margin-top:10px"></div>';
+      api('/api/keywords?age=' + (ag || '') + '&limit=6').then(d => {
+        const box = $('#dKw', sheet);
+        if (box && d.items && d.items.length) box.innerHTML = '<span style="width:100%;font-size:13px;opacity:.7">같은 또래가 많이 찾는 검색어</span>' + d.items.map((k, i) => '<button class="kw-chip" data-dkw="' + esc(k.keyword) + '"><b>' + (i + 1) + '</b>' + esc(k.keyword) + '</button>').join('');
+      }).catch(() => {});
     }
   }
   function fillDetail(p) {
@@ -632,6 +645,8 @@
     if (e.target.closest('[data-dclose]') || e.target.matches('[data-close]')) return closeDetail();
     const rel = e.target.closest('[data-rel]');
     if (rel) { e.preventDefault(); openDetail(+rel.dataset.rel, null); return; }
+    const dk = e.target.closest('[data-dkw]');
+    if (dk) { const w = dk.dataset.dkw; closeDetail(); runSearch(w); return; }
     const sh = e.target.closest('[data-share]');
     if (sh) {
       const id = +sh.dataset.share, p = productCache.get(id) || itemById(id), url = shareUrl(id);

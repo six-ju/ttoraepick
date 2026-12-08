@@ -499,3 +499,10 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
   .src-chips { min-height: 29px; }
   .cat-viewport { min-height: 100vh; }
 }
+
+/* 홈 첫 화면 리포트·가이드 바로가기 (2026-12-09) */
+.hero-go { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: -12px 0 22px; }
+.hero-go a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card, #fff); color: var(--ink); font-size: 14px; font-weight: 700; text-decoration: none; transition: transform .15s, border-color .15s; }
+.hero-go a:hover { transform: translateY(-1px); border-color: var(--brand); }
+@media (max-width: 640px) { .hero-go { margin: -6px 0 14px; gap: 6px; } .hero-go a { padding: 6px 11px; font-size: 13px; } }
+.tb-reads { margin-top: 28px !important; margin-bottom: 28px !important; }

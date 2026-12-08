@@ -542,6 +542,8 @@
     const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
     return '<div class="spark-wrap"><span>가격 추이 (최저 ' + won(mn) + ')</span><svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none"><path class="a" d="' + d + ' L' + w + ' ' + h + ' L0 ' + h + 'Z"/><path class="l" d="' + d + '"/></svg></div>';
   }
+  let guideLinksP;
+  const guideLinks = () => guideLinksP || (guideLinksP = fetch('guide/links.json').then(r => (r.ok ? r.json() : [])).catch(() => []));
   function fillExtras(p) {
     const sheet = $('#detailSheet');
     const ph = (p.priceHistory || []).filter(x => x.price);
@@ -560,7 +562,12 @@
       const lk = (h, t) => '<a class="kw-chip" href="' + h + '">' + t + '</a>';
       nx.innerHTML = '<h4>' + (ag ? ageName(ag) + ' ' : '') + '더 둘러보기</h4><div class="chips">'
         + (ag ? lk('/best/' + ag + '.html', ageName(ag) + ' 인기 순위') + lk('/trends/' + ag + '.html', ageName(ag) + ' 트렌드 리포트') : lk('/best/index.html', '연령별 인기 순위') + lk('/trends/index.html', '트렌드 리포트'))
-        + lk('/guide/', '구매 가이드') + '</div><div class="chips" id="dKw" style="margin-top:10px"></div>';
+        + lk('/price/index.html', '이번 주 가격 리포트') + lk('/guide/index.html', '쇼핑 가이드') + '</div><div class="chips" id="dKw" style="margin-top:10px"></div>';
+      guideLinks().then(gs => { // 상품 이름에 가이드 키워드가 있으면 관련 글을 맨 앞에 (2026-12-09)
+        const g = gs.find(x => (!x.c || x.c.includes(p.category)) && x.k.some(k => (p.title || '').includes(k)));
+        const chips = $('.chips', nx);
+        if (g && chips) chips.insertAdjacentHTML('afterbegin', '<a class="kw-chip" href="/' + esc(g.u) + '"><b>📖</b>' + esc(g.t) + '</a>');
+      });
       api('/api/keywords?age=' + (ag || '') + '&limit=6').then(d => {
         const box = $('#dKw', sheet);
         if (box && d.items && d.items.length) box.innerHTML = '<span style="width:100%;font-size:13px;opacity:.7">같은 또래가 많이 찾는 검색어</span>' + d.items.map((k, i) => '<button class="kw-chip" data-dkw="' + esc(k.keyword) + '"><b>' + (i + 1) + '</b>' + esc(k.keyword) + '</button>').join('');

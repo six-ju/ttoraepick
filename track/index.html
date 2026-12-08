@@ -1,0 +1,97 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>가격 추적 · 원하는 상품 가격 기록 | 또래픽</title><meta name="description" content="상품 페이지 주소를 넣으면 또래픽이 하루 한 번 가격을 확인해 기록해요. 자동 수집을 허용하는 쇼핑몰만 추적하고, 막혀 있으면 이유를 알려 드려요."><meta property="og:title" content="가격 추적 · 원하는 상품 가격 기록 | 또래픽"><meta property="og:description" content="상품 페이지 주소를 넣으면 또래픽이 하루 한 번 가격을 확인해 기록해요. 자동 수집을 허용하는 쇼핑몰만 추적하고, 막혀 있으면 이유를 알려 드려요."><meta property="og:image" content="../assets/og.png"><link rel="canonical" href="https://ttorae.com/track/index.html">
+<link rel="icon" href="../assets/favicon.svg"><meta name="google-adsense-account" content="ca-pub-3746750038855279"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3746750038855279" crossorigin="anonymous"></script><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{--ink:#14172a;--ink2:#4a5068;--ink3:#8a90a6;--line:#e7e9f1;--chip:#f1f2f7;--brand:#ff4a5c;--grad:linear-gradient(135deg,#ff7a3d,#ff3d6e 60%,#e0338f)}
+*{box-sizing:border-box}body{margin:0;font-family:"Pretendard Variable",sans-serif;color:var(--ink);background:#f7f8fb;word-break:keep-all;line-height:1.7}
+a{color:inherit}.top{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.9);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.top div{max-width:960px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}.top b{font-size:19px;letter-spacing:-.03em}.top a{text-decoration:none;font-weight:600;color:var(--ink2);font-size:14px}.top a.logo{display:flex;align-items:center;gap:8px;color:var(--ink)}.top img{width:28px;height:28px;border-radius:8px}
+.disc{margin:0;text-align:center;font-size:12px;color:var(--ink2);padding:6px;background:#eef0f5}
+main{max-width:960px;margin:0 auto;padding:30px 20px 60px}h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.04em;line-height:1.3;margin:6px 0 10px}
+h2{font-size:21px;margin:34px 0 12px;letter-spacing:-.03em}h3{font-size:17px;margin:22px 0 6px}
+.meta{color:var(--ink3);font-size:13px}.crumb{font-size:13px;color:var(--ink3);margin:0}.crumb a{text-decoration:none}
+.note{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin:22px 0}.note p{margin:0 0 10px}.note p:last-child{margin:0}.note b{color:var(--brand)}
+.art p{margin:0 0 14px}.art ul,.art ol{margin:6px 0 14px;padding-left:22px}.art li{margin:4px 0}
+.art blockquote{margin:16px 0;padding:14px 18px;background:#fff;border-left:4px solid var(--brand);border-radius:10px;color:var(--ink2)}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);font-size:14px;margin:10px 0 18px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{background:var(--chip);font-size:13px}
+td.n,th.n{text-align:right;white-space:nowrap}.down{color:#1f8a5b;font-weight:700}.up{color:#e0334f;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:16px 0}.stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}.stat b{display:block;font-size:24px;letter-spacing:-.03em}.stat span{color:var(--ink2);font-size:13px}
+.plist{list-style:none;padding:0;margin:8px 0 18px}.plist li{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0}
+.plist img{width:56px;height:56px;object-fit:cover;border-radius:10px;flex:none;background:var(--chip)}.plist .t{flex:1;min-width:0}.plist .t a{font-weight:600;text-decoration:none}.plist .m{color:var(--ink3);font-size:12px}.spark{flex:none}
+.howto{font-size:13px;color:var(--ink2)}.editor{background:#fff7f0;border:1px solid #ffd9c2;border-radius:18px;padding:18px 22px;margin:18px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}.card{display:block;background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;text-decoration:none}.card h3{margin:0 0 6px;font-size:18px}.card p{margin:0;color:var(--ink2);font-size:14px}.card small{color:var(--ink3)}
+.more{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}.more a{padding:7px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);text-decoration:none;font-weight:700;font-size:13px}
+footer{max-width:960px;margin:0 auto;padding:20px;color:var(--ink3);font-size:12px;border-top:1px solid var(--line)}footer a{margin-right:12px}
+</style><script>(function(){try{var f=(new URLSearchParams(location.search).get('from')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,20);if(f)sessionStorage.setItem('tp_from',f)}catch(e){}var h=location.hostname;if(location.protocol==='file:'||/^(localhost|127\.0\.0\.1)$/.test(h)||navigator.webdriver||localStorage.getItem('tp_owner')==='1')return;var s=document.createElement('script');s.async=1;s.src='https://www.googletagmanager.com/gtag/js?id=G-W9X3GJJLH4';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('config','G-W9X3GJJLH4');})();</script><script>(function(){var h=location.hostname;if(location.protocol==='file:'||/^(localhost|127\.0\.0\.1)$/.test(h)||navigator.webdriver||localStorage.getItem('tp_owner')==='1')return;var s=document.createElement('script');s.src='https://wcs.pstatic.net/wcslog.js';s.onload=function(){if(!window.wcs_add)window.wcs_add={};window.wcs_add['wa']='1d4e238241742f0';if(window.wcs){window.wcs_do();}};document.head.appendChild(s);})();</script><script>window.TP_ADFIT={"top_banner":{"pc":{"id":"DAN-CdWcnUTZP4V25S1P","w":728,"h":90},"mo":{"id":"DAN-0Mcsr1pfd0DWLAra","w":320,"h":100}},"infeed":{"pc":[{"id":"DAN-nWbe5GT2xELJY2QG","w":728,"h":90},{"id":"DAN-hw7tXPUkYoApblvN","w":728,"h":90}],"mo":{"id":"DAN-eZQSkjqi4aH3Ad8e","w":300,"h":250}},"detail_bottom":{"pc":{"id":"DAN-xQVHL7zbLdApAZZg","w":728,"h":90},"mo":{"id":"DAN-5PWouwabWurObtkX","w":300,"h":250}},"curation":{"mo":{"id":"DAN-RmGVGwuJXUj6NyeX","w":320,"h":100}},"side":{"pc":[{"id":"DAN-ZsXaeCYoMWRSyh5A","w":160,"h":600},{"id":"DAN-UfjMTyj0ccQwOyQm","w":160,"h":600}],"note":"PC 양옆 사이드 (tp-ads.js, 2026-11-04 사장님 요청)"},"mid":{"pc":[{"id":"DAN-nWbe5GT2xELJY2QG","w":728,"h":90},{"id":"DAN-hw7tXPUkYoApblvN","w":728,"h":90},{"id":"DAN-oqPXN62aErpEpGQv","w":728,"h":90}],"mo":[{"id":"DAN-eZQSkjqi4aH3Ad8e","w":300,"h":250},{"id":"DAN-5PWouwabWurObtkX","w":300,"h":250},{"id":"DAN-yazfTg7Cn5VM5QSk","w":320,"h":100}],"note":"랭킹·트렌드 등 홈 밖 페이지 본문 중간 (tp-ads.js). 홈과 다른 페이지라 같은 단위를 다시 씀"}};</script><script src="../assets/js/tp-ads.js" defer></script></head><body><header class="top"><div><a class="logo" href="../index.html"><img src="../assets/icon192.png" alt=""><b>또래픽</b></a><a href="../index.html">연령별 인기상품</a><a href="../best/index.html">랭킹</a><a href="../trends/index.html">트렌드 리포트</a><a href="../guide/index.html">고르는 법</a><a href="../price/index.html">가격 리포트</a><a href="../track/index.html">가격 추적</a><a href="../about.html">소개</a></div></header><p class="disc">이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p><main><p class="crumb"><a href="../index.html">홈</a> › 가격 추적</p>
+<h1>원하는 상품, 가격 추적하기</h1>
+<p>사고 싶은 상품의 페이지 주소를 넣어 주세요. 또래픽이 <b>하루에 한 번</b> 가격을 확인해 기록하고, 아래 공개 목록에서 누구나 가격 흐름을 볼 수 있어요.</p>
+<form id="tf" class="note" autocomplete="off" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<label for="tu" style="flex-basis:100%;font-weight:700">상품 페이지 주소</label>
+<input id="tu" type="url" required maxlength="1000" placeholder="https://쇼핑몰주소/상품페이지" style="flex:1;min-width:220px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font:inherit">
+<button id="tb" style="padding:12px 20px;border:0;border-radius:12px;background:var(--grad);color:#fff;font:inherit;font-weight:700;cursor:pointer">확인하고 저장</button>
+<p id="tr" role="status" aria-live="polite" style="flex-basis:100%;margin:6px 0 0"></p>
+</form>
+<div class="editor"><b>먼저 이렇게 확인해요</b>
+<ul style="margin:8px 0 0;padding-left:20px">
+<li>쇼핑몰의 <b>robots.txt</b>가 자동 수집을 허용하는지 확인해요. 허용하지 않으면 저장하지 않고 이유를 알려 드려요.</li>
+<li>쇼핑몰이 봇 확인 화면(CAPTCHA, Cloudflare 등)으로 자동 접속을 막아 두었다면 추적할 수 없어요. 또래픽은 사람인 척 접속하지 않아요.</li>
+<li>가격은 페이지 안의 상품 정보(구조화 데이터)에서만 읽어요. 그래서 쿠팡·올리브영·네이버 스마트스토어·무신사 같은 큰 쇼핑몰은 대부분 추적할 수 없어요.</li>
+<li>저장된 상품은 공개 목록에 올라가요. 주소 말고는 넣은 사람에 대한 정보를 저장하지 않아요.</li>
+</ul></div>
+<h2>공개 추적 목록 <small class="meta" id="tc"></small></h2>
+<div class="more" id="ts"><a href="#" data-s="new" aria-current="true">최근 추가</a><a href="#" data-s="drop">많이 내린 순</a><a href="#" data-s="low">최저가인 상품</a></div>
+<ul class="plist" id="tl"><li>불러오는 중…</li></ul>
+<p class="howto">가격은 매일 새벽에 한 번 확인해요. 쇼핑몰 화면의 가격(쿠폰·회원가·옵션가)과 다를 수 있으니 구매 전 꼭 쇼핑몰에서 확인해 주세요. 쇼핑몰이 나중에 자동 접속을 막거나 판매가 끝나면 추적을 멈추고 이유를 표시해요. 부적절한 상품은 <a href="../contact.html">문의</a>로 알려 주시면 내려요.</p>
+</main>
+<style>#ts a[aria-current]{background:var(--ink);color:#fff;border-color:var(--ink)}#tr.ok{color:#1f8a5b;font-weight:700}#tr.no{color:#e0334f;font-weight:700}.plist .stop{color:var(--ink3)}.plist details{margin-top:4px}.plist summary{cursor:pointer;font-size:12px;color:var(--ink2)}</style>
+<script>
+(() => {
+  const API = "https://ttorae-search.ttorae.workers.dev", $ = s => document.querySelector(s);
+  const won = n => n == null ? '-' : Number(n).toLocaleString('ko-KR') + '원';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (n, c) => c && c !== 'KRW' ? Number(n).toLocaleString('ko-KR') + ' ' + esc(c) : won(n);
+  const day = t => t ? new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '';
+  function spark(h) {
+    if (!h || h.length < 2) return '<span class="meta">기록이 쌓이면 그래프가 보여요</span>';
+    const ps = h.map(x => x[1]), mn = Math.min(...ps), mx = Math.max(...ps), sp = mx - mn || 1, w = 220, ht = 44;
+    const d = ps.map((p, i) => (i ? 'L' : 'M') + ((i / (ps.length - 1)) * (w - 4) + 2).toFixed(1) + ' ' + (ht - 3 - ((p - mn) / sp) * (ht - 6)).toFixed(1)).join('');
+    const c = ps[ps.length - 1] <= ps[0] ? '#1f8a5b' : '#e0334f';
+    return '<svg viewBox="0 0 ' + w + ' ' + ht + '" width="' + w + '" height="' + ht + '" role="img" aria-label="' + h[0][0] + '부터 가격 변화"><path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="2"/></svg><div class="meta">' + h[0][0] + ' ~ ' + h[h.length - 1][0] + ' · 최저 ' + won(mn) + ' · 최고 ' + won(mx) + '</div>';
+  }
+  function li(it) {
+    const diff = it.first ? (it.price - it.first) / it.first : 0;
+    const chg = Math.abs(diff) >= 0.005 ? ' · 처음보다 <b class="' + (diff < 0 ? 'down' : 'up') + '">' + (diff > 0 ? '+' : '') + Math.round(diff * 100) + '%</b>' : '';
+    const low = it.price != null && it.price <= it.min && it.max > it.min ? ' · <b class="down">기록 중 최저가</b>' : '';
+    const st = it.status === 'stopped' ? '<div class="stop">추적 중지: ' + esc(it.reason) + '</div>' : it.status === 'retry' ? '<div class="stop">최근 확인 실패, 다시 시도 중</div>' : '';
+    return '<li>' + (it.image ? '<img src="' + esc(it.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<div class="t"><a href="' + esc(it.url) + '" rel="nofollow ugc noopener" target="_blank">' + esc(it.name || it.url) + '</a><div class="m">' + esc(it.host) + ' · 지금 <b>' + money(it.price, it.currency) + '</b>' + chg + low + ' · ' + day(it.added) + ' 추가</div>' + st + '<details data-id="' + it.id + '"><summary>가격 기록 보기</summary><div>불러오는 중…</div></details></div></li>';
+  }
+  let sort = 'new';
+  async function load() {
+    try {
+      const j = await (await fetch(API + '/track/list?sort=' + sort)).json();
+      $('#tc').textContent = j.total ? j.total.toLocaleString('ko-KR') + '개' : '';
+      $('#tl').innerHTML = j.items && j.items.length ? j.items.map(li).join('') : '<li>아직 추적 중인 상품이 없어요. 첫 상품을 넣어 보세요!</li>';
+    } catch { $('#tl').innerHTML = '<li>목록을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</li>'; }
+  }
+  $('#tl').addEventListener('toggle', async e => {
+    const d = e.target; if (!d.open || d.dataset.done) return; d.dataset.done = 1;
+    try { const j = await (await fetch(API + '/track/item?id=' + d.dataset.id)).json(); d.lastElementChild.innerHTML = spark(j.history); }
+    catch { d.lastElementChild.textContent = '기록을 불러오지 못했어요.'; }
+  }, true);
+  $('#ts').addEventListener('click', e => {
+    const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+    sort = a.dataset.s; for (const x of $('#ts').children) x.toggleAttribute('aria-current', x === a); load();
+  });
+  $('#tf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = $('#tr'), b = $('#tb'); r.className = ''; r.textContent = '쇼핑몰에 접속해서 확인하는 중이에요… (최대 10초쯤)'; b.disabled = true;
+    try {
+      const j = await (await fetch(API + '/track/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: $('#tu').value }) })).json();
+      if (j.ok) { r.className = 'ok'; r.textContent = (j.existed ? '이미 추적 중인 상품이에요: ' : '저장했어요! 내일부터 매일 가격을 기록해요: ') + (j.item.name || '') + ' · 지금 ' + money(j.item.price, j.item.currency); $('#tu').value = ''; sort = 'new'; load(); }
+      else { r.className = 'no'; r.textContent = '추적할 수 없어요. ' + (j.reason || ''); }
+    } catch { r.className = 'no'; r.textContent = '확인 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.'; }
+    b.disabled = false;
+  });
+  load();
+})();
+</script><footer>© 2026 또래픽 · <a href="../about.html">소개</a><a href="../guide/index.html">쇼핑 가이드</a><a href="../price/index.html">가격 리포트</a><a href="../track/index.html">가격 추적</a><a href="../ranking.html">순위 산정 방법</a><a href="../contact.html">문의</a><a href="../policy/privacy.html">개인정보처리방침</a><a href="../policy/terms.html">이용약관</a><a href="../policy/affiliate.html">제휴·광고 고지</a></footer></body></html>

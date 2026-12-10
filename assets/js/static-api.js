@@ -58,9 +58,10 @@
     let list = P.filter(p => (!cat || cat === 'all' || p.category === cat) && (!src || src === 'all' || src.split(',').includes(p.source)) && (!brand || brand.split('|').includes(p.brand)));
     if (text) {
       // 검색 별칭(2026-11-17, Dgod): 붙여 쓴 검색어를 'A또는B' + 'C또는D' 조건으로 풀어서 찾음. 일반 검색어는 그대로.
-      const ALIAS = { '누빔코트': ['누빔|누비|퀼팅|퀄팅', '코트|패딩|점퍼|자켓|재킷|아우터'], '누빔자켓': ['누빔|누비|퀼팅|퀄팅', '자켓|재킷|점퍼|패딩'], '치이카와인형': ['치이카와|먼작귀', '인형'] };
-      const terms = text.toLowerCase().split(/\s+/).flatMap(t => ALIAS[t] || [t]);
-      list = list.filter(p => terms.every(t => t.split('|').some(v => [p.title, p.brand, p.keyword, p.mall].some(f => (f || '').toLowerCase().includes(v)))));
+      // 12/10 HvHE: ai안경 등 추가. 별칭 단어는 상품 제목·브랜드에서만 찾음(수집 키워드 'ai안경'에 엉뚱한 상품이 섞여 있어서).
+      const ALIAS = { '누빔코트': ['누빔|누비|퀼팅|퀄팅', '코트|패딩|점퍼|자켓|재킷|아우터'], '누빔자켓': ['누빔|누비|퀼팅|퀄팅', '자켓|재킷|점퍼|패딩'], '치이카와인형': ['치이카와|먼작귀', '인형'], 'ai안경': ['ai|스마트|메타', '안경|글라스|글래스'], 'ai글래스': ['ai|스마트|메타', '안경|글라스|글래스'], 'ai글라스': ['ai|스마트|메타', '안경|글라스|글래스'], '스마트안경': ['ai|스마트|메타', '안경|글라스|글래스'], '스마트글래스': ['ai|스마트|메타', '안경|글라스|글래스'], '스마트글라스': ['ai|스마트|메타', '안경|글라스|글래스'] };
+      const terms = text.toLowerCase().split(/\s+/).flatMap(t => ALIAS[t] ? ALIAS[t].map(v => [v, 1]) : [[t, 0]]);
+      list = list.filter(p => terms.every(([t, a]) => t.split('|').some(v => (a ? [p.title, p.brand] : [p.title, p.brand, p.keyword, p.mall]).some(f => (f || '').toLowerCase().includes(v)))));
     }
     const ageOk = age && age !== 'all';
     if (ageOk) list = list.filter(p => p.ages[age] || !Object.keys(p.ages).length).map(p => ({ ...p, ageRank: p.ages[age] || null }));

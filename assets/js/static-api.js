@@ -51,6 +51,28 @@
   const AGES = ['10', '20', '30', '40', '50', '60'];
   const ageKey = (p, age) => 2 * p.ages[age] - AGES.filter(a => a !== age).reduce((s, a) => s + (p.ages[a] || 31), 0) / 5;
   const SAME_KW = 5; // 같은 검색어로 잡힌 상품은 하나 나올 때마다 이만큼 뒤로
+  // 가격 이력: 14번(약 2주) 이상 쌓인 상품만 판단
+  const pricesOf = h => (h || []).map(x => x.price).filter(Boolean);
+  // 지금이 기록 중 최저면 최고가보다 몇 % 내렸는지, 아니면 0. 60% 넘게 내린 건 옵션이 바뀐 것으로 봄
+  const lowDrop = (p, h) => {
+    const v = pricesOf(h), mn = Math.min(...v), d = Math.round((1 - mn / Math.max(...v)) * 100);
+    return v.length >= 14 && p.price === mn && v[v.length - 1] === mn && d >= 5 && d <= 60 ? d : 0;
+  };
+  const verdict = (p, h) => {
+    const v = pricesOf(h).sort((a, b) => a - b);
+    if (v.length < 14 || !p.price) return null;
+    const drop = lowDrop(p, h), over = Math.round((p.price / v[v.length >> 1] - 1) * 100);
+    return drop ? { level: 'low', pct: drop } : { level: over >= 5 ? 'high' : 'normal', pct: over };
+  };
+  // 붙여넣은 쇼핑몰 링크 → 또래픽 상품 id. 쿠팡은 옵션(vendorItemId)까지 같아야 같은 가격
+  function findLink(text) {
+    let u; try { u = new URL(text); } catch { return null; }
+    const no = (u.pathname.match(/\/products\/(\d+)/) || [])[1], v = u.searchParams.get('vendorItemId');
+    if (!no) return null;
+    const hit = /(^|\.)coupang\.com$/.test(u.hostname) ? v && ALL.find(p => p.source === 'coupang' && (p.go || '').includes('pageKey=' + no + '&') && new URL(p.go).searchParams.get('vendorItemId') === v)
+      : /(^|\.)naver\.com$/.test(u.hostname) ? ALL.find(p => p.source === 'naver' && (p.go || '').endsWith('/products/' + no)) : null;
+    return hit ? hit.id : null;
+  }
   const SORT = {
     popular: (a, b) => (b.pinned - a.pinned) || (b.score - a.score),
     score: (a, b) => b.score - a.score,
@@ -61,7 +83,7 @@
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0),
     new: (a, b) => b.id - a.id,
   };
-  function products(q) {
+  function products(q, ph) {
     if (q.get('ids')) { const blocked = blockedState === true; const items = q.get('ids').split(',').map(Number).map(i => byId.get(i)).filter(Boolean).map(p => (blocked && AD_IMG.test(p.image || '') ? { ...p, image: null } : p)); return { items, total: items.length }; }
     const age = q.get('age'), cat = q.get('category'), src = q.get('source'), brand = q.get('brand'), text = (q.get('q') || '').trim(), sort = q.get('sort') || 'popular';
     let list = P.filter(p => (!cat || cat === 'all' || p.category === cat) && (!src || src === 'all' || src.split(',').includes(p.source)) && (!brand || brand.split('|').includes(p.brand)));
@@ -72,6 +94,8 @@
       const terms = text.toLowerCase().split(/\s+/).flatMap(t => ALIAS[t] ? ALIAS[t].map(v => [v, 1]) : [[t, 0]]);
       list = list.filter(p => terms.every(([t, a]) => t.split('|').some(v => (a ? [p.title, p.brand] : [p.title, p.brand, p.keyword, p.mall]).some(f => (f || '').toLowerCase().includes(v)))));
     }
+    const min = +q.get('min') || 0, max = +q.get('max') || Infinity;
+    if (min || max < Infinity) list = list.filter(p => p.price && p.price >= min && p.price <= max);
     const ageOk = age && age !== 'all';
     if (ageOk) list = list.filter(p => p.ages[age] || !Object.keys(p.ages).length).map(p => ({ ...p, ageRank: p.ages[age] || null }));
     else list = list.map(p => ({ ...p, ageRank: minRank(p) }));
@@ -87,15 +111,19 @@
       list.forEach(p => (groups[p.source] ||= []).push(p));
       Object.values(groups).forEach(g => g.sort((a, b) => (b.pinned - a.pinned) || ar(a) - ar(b) || b.score - a.score).forEach((p, i) => { p._sr = i; }));
       list.sort((a, b) => (ageOk ? (a.ageRank == null) - (b.ageRank == null) : 0) || (b.pinned - a.pinned) || a._sr - b._sr || ar(a) - ar(b) || b.score - a.score);
+    } else if (sort === 'low') {
+      list.forEach(p => { p.lowDrop = lowDrop(p, ph[p.id]); });
+      list = list.filter(p => p.lowDrop).sort((a, b) => (ageOk ? (a.ageRank == null) - (b.ageRank == null) : 0) || b.lowDrop - a.lowDrop);
     } else list.sort(SORT[sort] || SORT.popular);
     const off = +q.get('offset') || 0, lim = Math.min(+q.get('limit') || 24, 60);
     return { items: list.slice(off, off + lim), total: list.length };
   }
   // 조각 모드: 연령 인기순 첫 화면은 그 연령 조각만으로 답하고(순위 있는 상품이 충분할 때), 나머지는 잠시 뒤 백그라운드로 받음
   async function productsX(q) {
-    if (!SH) return products(q);
+    const ph = q.get('sort') === 'low' ? await loadPH() : {};
+    if (!SH) return products(q, ph);
     const age = q.get('age'), ageOk = age && age !== 'all', cat = q.get('category'), src = q.get('source'), text = (q.get('q') || '').trim();
-    const fast = !q.get('ids') && ageOk && SH[age] != null && (q.get('sort') || 'popular') === 'popular' && !text && !q.get('brand') && !(src && src.includes(',')) && !D.nonePinned;
+    const fast = !q.get('ids') && ageOk && SH[age] != null && (q.get('sort') || 'popular') === 'popular' && !text && !q.get('min') && !q.get('max') && !q.get('brand') && !(src && src.includes(',')) && !D.nonePinned;
     if (fast) {
       await ensure([age]); startProbe(); if (probeP) await probeP;
       const r = products(q), need = (+q.get('offset') || 0) + Math.min(+q.get('limit') || 24, 60);
@@ -107,13 +135,14 @@
       }
     }
     await ensureAll(); startProbe(); if (probeP) await probeP;
-    return products(q);
+    return products(q, ph);
   }
   function detail(id, ph = {}) {
     const p = byId.get(id);
     if (!p) return null;
     const related = P.filter(x => x.category === p.category && x.id !== p.id).sort((a, b) => ((b.brand === p.brand) - (a.brand === p.brand)) || b.score - a.score).slice(0, 8);
-    return { ...p, priceHistory: ph[id] || p.priceHistory || [], related };
+    const priceHistory = ph[id] || p.priceHistory || [];
+    return { ...p, priceHistory, verdict: verdict(p, priceHistory), related };
   }
   function brands(q) {
     const cat = q.get('category'), src = q.get('source'), m = new Map();
@@ -144,6 +173,7 @@
     const u = new URL(url, 'http://x'), q = u.searchParams, path = u.pathname;
     if (path === '/api/meta') return ok(D.meta);
     if (path === '/api/products') return productsX(q).then(ok);
+    if (path === '/api/products/link') return ensureAll().then(() => ok({ id: findLink(q.get('u') || '') }));
     const m = path.match(/^\/api\/products\/(\d+)$/); if (m) return Promise.all([ensureAll(), loadPH()]).then(([, ph]) => ok(detail(+m[1], ph)));
     if (path === '/api/brands') return ensureAll().then(() => ok(brands(q)));
     if (path === '/api/sources' && SH) { const c = q.get('category'); const k = c && c !== 'all' ? c : '', ad = blockedState ? (D.srcAd || {})[k] || {} : {}; return ok(Object.entries((D.srcCnt || {})[k] || {}).map(([code, count]) => ({ code, count: count - (ad[code] || 0) })).filter(x => x.count > 0)); }

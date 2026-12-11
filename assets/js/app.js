@@ -305,7 +305,7 @@
   function panelHead(slug, total) {
     const c = CATS.find(x => x.slug === slug);
     const ageLabel = state.age === 'all' ? '전체 연령' : META.ages.find(a => a.code === state.age)?.label;
-    return `<div class="panel-head"><h2>${c.icon} ${esc(c.name)}${total !== null ? `<small>${num(total)}개</small>` : ''}</h2><span class="src-note">${esc(ageLabel)} 기준 · ${state.age === 'all' ? '판매처 순위 + 또래픽 반응 점수' : '이 연령에서 유독 인기인 상품 먼저'} · <a href="${STATIC ? ROOT : '/'}ranking.html">순위 기준</a></span></div>`;
+    return `<div class="panel-head"><h2>${c.icon} ${esc(c.name)}${total !== null ? `<small>${num(total)}개</small>` : ''}</h2><span class="src-note">${esc(ageLabel)} 기준 · ${state.sort === 'low' ? '2주 넘게 기록한 가격 중 지금이 가장 싼 상품' : state.age === 'all' ? '판매처 순위 + 또래픽 반응 점수' : '이 연령에서 유독 인기인 상품 먼저'} · <a href="${STATIC ? ROOT : '/'}ranking.html">순위 기준</a></span></div>`;
   }
   const skeletons = n => Array.from({ length: n }, () => '<div class="skel"><div class="s-img"></div><div class="s-line"></div><div class="s-line w60"></div></div>').join('');
   const emptyHtml = () => `<div class="empty"><b>🔍</b>조건에 맞는 상품이 없어요.<br>검색어나 필터를 바꿔 보세요.${state.q || state.brand || state.source !== 'all' ? '<br><button class="more" data-reset>필터 초기화</button>' : ''}</div>`;
@@ -336,6 +336,7 @@
   }
   // 가격 비교 배지: 내가 최저가면 '최저가', 다른 곳이 더 싸면 그곳 가격
   function cmpHtml(p) {
+    if (p.lowDrop) return '<div class="cmp low">✓ 지금 최저가 <small>최고가보다 ' + p.lowDrop + '%↓</small></div>';
     const offs = (p.offers || []).filter(o => o.price);
     if (!offs.length || !p.price) return '';
     const min = offs.reduce((a, b) => (b.price < a.price ? b : a));
@@ -415,7 +416,16 @@
   $('#searchCat').addEventListener('change', () => { loadBrands(); });
   $('#searchBrand').addEventListener('change', e => { state.source = e.target.value || 'all'; syncSourceUI(); const idx = CATS.findIndex(c => c.slug === $('#searchCat').value); if (idx !== activeIdx) goTo(idx, true); invalidate(); syncUrl(); });
   $('#searchForm').addEventListener('submit', e => { e.preventDefault(); runSearch($('#searchInput').value.trim(), true); });
+  async function openLink(url) {
+    hideSuggest(); closeSearchSheet(); $('#searchInput').value = ''; $('#searchClear').hidden = true;
+    toast('상품을 찾는 중이에요…');
+    const { id } = await api('/api/products/link?u=' + encodeURIComponent(url)).catch(() => ({}));
+    if (id) return openDetail(id, null);
+    if (/^https:\/\/(www|m)\.coupang\.com\//.test(url)) { location.href = ROOT + 'track/index.html#' + encodeURIComponent(url); return; }
+    toast('또래픽에 없는 상품이에요. 쿠팡 링크는 새로 추적할 수 있어요');
+  }
   function runSearch(text, fromForm) {
+    if (/^https?:\/\//.test(text)) return openLink(text);
     state.q = text;
     $('#searchInput').value = text; $('#searchClear').hidden = !text;
     if (fromForm) { state.source = $('#searchBrand').value || 'all'; syncSourceUI(); }
@@ -543,12 +553,17 @@
     const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
     return '<div class="spark-wrap"><span>가격 추이 (최저 ' + won(mn) + ')</span><svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none"><path class="a" d="' + d + ' L' + w + ' ' + h + ' L0 ' + h + 'Z"/><path class="l" d="' + d + '"/></svg></div>';
   }
+  function verdictHtml(v) {
+    if (!v) return '';
+    const t = v.level === 'low' ? '✓ 기록한 가격 중 지금이 가장 싸요 <small>최고가보다 ' + v.pct + '%↓</small>' : v.level === 'high' ? '평소보다 ' + v.pct + '% 비싸요 <small>급하지 않으면 기다려 보세요</small>' : '평소와 비슷한 가격이에요';
+    return '<div class="cmp verdict ' + v.level + '">' + t + '</div>';
+  }
   let guideLinksP;
   const guideLinks = () => guideLinksP || (guideLinksP = fetch('guide/links.json').then(r => (r.ok ? r.json() : [])).catch(() => []));
   function fillExtras(p) {
     const sheet = $('#detailSheet');
     const ph = (p.priceHistory || []).filter(x => x.price);
-    if ($('#dSpark', sheet)) $('#dSpark', sheet).innerHTML = ph.length >= 2 ? sparkline(ph) : '';
+    if ($('#dSpark', sheet)) $('#dSpark', sheet).innerHTML = verdictHtml(p.verdict) + (ph.length >= 2 ? sparkline(ph) : '');
     if ($('#dOffers', sheet) && p.offers) $('#dOffers', sheet).innerHTML = offersHtml(p, offersOf(p));
     const rel = $('#dRel', sheet);
     if (rel && (p.related || []).length && !rel.dataset.done) {
@@ -699,15 +714,52 @@
     drawerTab = tab; drawerCustom = custom;
     $('#drawer').hidden = false; document.documentElement.classList.add('lock');
     $('.seg', $('#drawer')).hidden = !!custom;
+    $('#drawerList').scrollTop = 0;
     renderDrawer();
   }
   function renderDrawer() {
     $$('.seg button', $('#drawer')).forEach(b => b.classList.toggle('on', b.dataset.tab === drawerTab));
     const list = drawerCustom ? drawerCustom.items : store.get(drawerTab === 'wish' ? 'tp_wish' : 'tp_recent');
-    const head = drawerCustom ? `<div style="padding:8px 10px 14px"><b style="font-size:18px">${esc(drawerCustom.title)}</b><div class="s" style="color:var(--ink3);font-size:13px">${esc(drawerCustom.subtitle || '')}</div></div>` : '';
+    const head = drawerCustom ? (drawerCustom.form || '') + `<div style="padding:8px 10px 14px"><b style="font-size:18px">${esc(drawerCustom.title)}</b><div class="s" style="color:var(--ink3);font-size:13px">${esc(drawerCustom.subtitle || '')}</div></div>` : '';
     $('#drawerList').innerHTML = head + (list.length ? list.map(p => `<button class="dl-item" data-dopen="${p.id}"><img src="${esc(p.image || PLACEHOLDER)}" alt="" referrerpolicy="no-referrer"><div><div class="s">${esc(META.sources.find(s => s.code === p.source)?.name || '')} ${p.brand ? '· ' + esc(p.brand) : ''}</div><div class="t">${esc(p.title)}</div><div class="p">${won(p.price)}</div></div></button>`).join('')
       : `<div class="empty"><b>${drawerTab === 'wish' ? '🤍' : '👀'}</b>${drawerTab === 'wish' ? '하트를 눌러 마음에 드는 상품을 모아 보세요' : '최근 본 상품이 없어요'}</div>`);
+    if (!drawerCustom && drawerTab === 'wish' && list.length) showWishDrop(list);
   }
+  // 찜한 때 가격(mini 에 저장됨)과 지금 가격 비교
+  async function showWishDrop(list) {
+    const d = await api('/api/products?ids=' + list.map(p => p.id).join(',')).catch(() => null);
+    if (!d || drawerCustom || drawerTab !== 'wish') return;
+    for (const now of d.items) {
+      const was = list.find(p => p.id === now.id), el = $('#drawerList [data-dopen="' + now.id + '"] .p');
+      if (!el || !was.price || !now.price || was.price === now.price) continue;
+      const diff = now.price - was.price;
+      el.innerHTML = won(now.price) + ' <span class="cmp ' + (diff < 0 ? 'low' : 'alt') + '">찜할 때보다 ' + num(Math.abs(diff)) + '원 ' + (diff < 0 ? '↓' : '↑') + '</span>';
+    }
+  }
+  // ---------- 선물 찾기: 나이 × 예산 × 분야 ----------
+  const GIFT_CATS = ['beauty', 'acc', 'fashion', 'digital', 'food', 'sports'];
+  const BUDGETS = [['10000-30000', '1~3만원'], ['30000-50000', '3~5만원'], ['50000-100000', '5~10만원'], ['100000-300000', '10~30만원']];
+  const gift = { age: '50', budget: '30000-50000', cat: 'beauty' };
+  function giftForm() {
+    const sel = (k, label, opts) => '<select data-gift="' + k + '" aria-label="' + label + '">' + opts.map(([v, t]) => '<option value="' + v + '"' + (gift[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+    return '<div class="gift-form">' + sel('age', '받는 사람 나이', META.ages.filter(a => a.code !== 'all').map(a => [a.code, a.label])) + sel('cat', '선물 종류', GIFT_CATS.map(s => [s, META.categories.find(c => c.slug === s).name])) + sel('budget', '예산', BUDGETS) + '</div>';
+  }
+  let giftReq = 0;
+  async function openGift() {
+    const my = ++giftReq, [min, max] = gift.budget.split('-'), title = ageName(gift.age) + ' 선물 찾기';
+    openDrawer('custom', { form: giftForm(), title, subtitle: '찾는 중이에요…', items: [] });
+    $('#drawerList .empty')?.remove();
+    const d = await api('/api/products?' + new URLSearchParams({ age: gift.age, category: gift.cat, min, max, limit: 60 })).catch(() => null);
+    if (my !== giftReq || $('#drawer').hidden) return;
+    const items = (d ? d.items : []).filter(p => p.ageRank).slice(0, 20);
+    openDrawer('custom', { form: giftForm(), title, subtitle: !d ? '불러오지 못했어요. 다시 골라 주세요.' : items.length ? '이 나이대에서 유독 인기인 상품부터 보여드려요' : '조건에 맞는 인기 상품이 없어요. 예산이나 종류를 바꿔 보세요.', items });
+    if (!items.length) $('#drawerList .empty')?.remove();
+  }
+  $('#drawerList').addEventListener('change', e => {
+    const k = e.target.dataset.gift; if (!k) return;
+    gift[k] = e.target.value;
+    openGift().then(() => $('#drawerList [data-gift="' + k + '"]')?.focus());
+  });
   const closeDrawer = () => { $('#drawer').hidden = true; if (!detailOpen) document.documentElement.classList.remove('lock'); };
   $('#openWish').onclick = () => openDrawer('wish');
   $('#drawer').addEventListener('click', e => {
@@ -912,6 +964,9 @@
       $('#updatedAt').textContent = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 업데이트 · 상품 ${num(META.sources.reduce((s, x) => s + x.count, 0))}개`;
     }
     if (!META.ages.some(a => a.code === state.age)) state.age = 'all';
+    $('#sortSel').add(new Option('지금 최저가', 'low'), 1); // index.html 은 자동 생성이라 여기서 추가
+    $('.hero-go')?.insertAdjacentHTML('beforeend', '<button type="button" id="openGift"><span aria-hidden="true">🎁</span>선물 찾기</button>');
+    $('#openGift')?.addEventListener('click', openGift);
     renderAges(); renderSources(); renderCats();
     enhanceSelect($('#searchCat'), { title: '카테고리 선택' });
     enhanceSelect($('#searchBrand'), { title: '쇼핑몰 선택' });

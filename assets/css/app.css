@@ -506,3 +506,15 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 .hero-go a:hover { transform: translateY(-1px); border-color: var(--brand); }
 @media (max-width: 640px) { .hero-go { margin: -6px 0 14px; gap: 6px; } .hero-go a { padding: 6px 11px; font-size: 13px; } }
 .tb-reads { margin-top: 28px !important; margin-bottom: 28px !important; }
+
+/* 가격 판단·선물 찾기 */
+.cmp.verdict { font-size: 14px; padding: 8px 12px; margin: 12px 0 0; flex-wrap: wrap; }
+.cmp.verdict.normal { background: var(--chip); color: var(--ink2); }
+.cmp.verdict.high { background: color-mix(in srgb, #ea580c 13%, transparent); color: #c2410c; }
+.hero-go button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card, #fff); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.hero-go button:hover { border-color: var(--brand); }
+.gift-form { display: flex; gap: 8px; padding: 8px 10px 0; }
+.gift-form select { flex: 1; min-width: 0; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); font: inherit; font-size: 14px; }
+.cmp.low { color: color-mix(in srgb, #16a34a 65%, var(--ink)); }
+.cmp.alt { color: color-mix(in srgb, #2563eb 65%, var(--ink)); }
+.cmp.verdict.high { color: color-mix(in srgb, #ea580c 65%, var(--ink)); }

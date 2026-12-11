@@ -3,8 +3,8 @@
   "main": "index.mjs",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
-  // 30분마다 조금씩 확인 (쿠팡 API 호출을 하루에 나눠 씀)
-  "triggers": { "crons": ["*/30 * * * *"] },
+  // 한국 시간 새벽 1시~6시 50분, 10분마다 나눠서 확인 (cron 은 UTC)
+  "triggers": { "crons": ["*/10 16-21 * * *"] },
   // 기존 검색 Worker를 그대로 불러 씀
   "services": [{ "binding": "SEARCH", "service": "ttorae-search" }],
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],

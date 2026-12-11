@@ -421,8 +421,7 @@
     toast('상품을 찾는 중이에요…');
     const { id } = await api('/api/products/link?u=' + encodeURIComponent(url)).catch(() => ({}));
     if (id) return openDetail(id, null);
-    if (/^https:\/\/(www|m)\.coupang\.com\//.test(url)) { location.href = ROOT + 'track/index.html#' + encodeURIComponent(url); return; }
-    toast('또래픽에 없는 상품이에요. 쿠팡 링크는 새로 추적할 수 있어요');
+    location.href = ROOT + 'track/index.html#' + encodeURIComponent(url);
   }
   function runSearch(text, fromForm) {
     if (/^https?:\/\//.test(text)) return openLink(text);

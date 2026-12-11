@@ -1,97 +1,128 @@
 // 또래픽 가격 추적 Worker. 배포: cd worker && npx wrangler deploy
 import { DurableObject } from 'cloudflare:workers';
-import { parseLink, findItem, idsOf, kstDay } from './link.mjs';
+import { parseLink, findItem, idsOf, kstDay, splitText, suggest } from './link.mjs';
+import { parsePage, robotsAllows, readProduct } from './page.mjs';
+import { addPoint, view } from './hist.mjs';
 
 const ORIGINS = ['https://ttorae.com', 'https://www.ttorae.com', 'http://localhost:4173'];
-// shortcut: 30분마다 5개씩 하루 240개까지 확인 가능. 쿠팡 API 한도를 확인한 뒤 늘릴 것
+const UA = 'ttoraepick-price-bot (+https://ttorae.com)';
+// shortcut: 새벽 6시간 동안 10분마다 6개씩 하루 216개. 쿠팡 API 한도를 확인한 뒤 늘릴 것
 const MAX_ITEMS = 200;
-const PER_RUN = 5;
+const PER_RUN = 6;
 const MAX_FAILS = 7;
 
 const no = (reason, extra) => ({ ok: false, reason, ...extra });
-const NEED_NAME = { need: 'name' };
-const LIST = `SELECT i.id, i.url, 'coupang.com' host, i.name, i.image, i.status, i.reason, i.added,
-    (SELECT price FROM prices WHERE item_id = i.id ORDER BY day DESC LIMIT 1) price,
-    (SELECT price FROM prices WHERE item_id = i.id ORDER BY day LIMIT 1) first,
-    MIN(p.price) min, MAX(p.price) max
-    FROM items i JOIN prices p ON p.item_id = i.id GROUP BY i.id`;
-const ORDER = {
-    new: 'ORDER BY id DESC',
-    drop: 'ORDER BY (price - first) * 1.0 / first, id DESC',
-    low: 'WHERE price <= min AND max > min ORDER BY price * 1.0 / max, id DESC',
+const SORT = {
+    new: (a, b) => b.id - a.id,
+    drop: (a, b) => a.price / a.first - b.price / b.first || b.id - a.id,
+    low: (a, b) => a.price / a.max - b.price / b.max || b.id - a.id,
 };
+
+async function readPage(url) {
+    const get = (u) => fetch(u, { headers: { 'User-Agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(10000) });
+    const { origin, pathname, search } = new URL(url);
+    const robots = await get(origin + '/robots.txt');
+    if (!robots.ok || !robotsAllows(await robots.text(), pathname + search)) return null;
+    const page = await get(url);
+    return page.ok ? readProduct(await page.text()) : null;
+}
 
 export class Tracker extends DurableObject {
     constructor(ctx, env) {
         super(ctx, env);
         this.sql = ctx.storage.sql;
-        this.sql.exec(`
-            CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT, item_id TEXT, vendor_id TEXT,
-                url TEXT, name TEXT, image TEXT, query TEXT, status TEXT DEFAULT 'on', reason TEXT, fails INTEGER DEFAULT 0,
-                checked TEXT, added TEXT, UNIQUE (product_id, item_id, vendor_id));
-            CREATE TABLE IF NOT EXISTS prices (item_id INTEGER, day TEXT, price INTEGER, PRIMARY KEY (item_id, day));`);
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT, item_id TEXT, vendor_id TEXT,
+            url TEXT, name TEXT, image TEXT, query TEXT, status TEXT DEFAULT 'on', reason TEXT, fails INTEGER DEFAULT 0,
+            checked TEXT, added TEXT, UNIQUE (product_id, item_id, vendor_id))`);
+        if (!this.rows("SELECT 1 FROM pragma_table_info('items') WHERE name = 'hist'").length) ctx.storage.transactionSync(() => this.migrate());
+    }
+
+    // 첫 버전(prices 표)에서 옮김. 원본 표는 지우지 않음
+    migrate() {
+        this.sql.exec("ALTER TABLE items ADD COLUMN host TEXT DEFAULT 'coupang.com'");
+        this.sql.exec("ALTER TABLE items ADD COLUMN hist TEXT DEFAULT '[]'");
+        if (!this.rows("SELECT 1 FROM sqlite_master WHERE name = 'prices'").length) return;
+        for (const { id } of this.rows('SELECT id FROM items')) {
+            const hist = this.rows('SELECT day, price FROM prices WHERE item_id = ? ORDER BY day', id).reduce((h, r) => addPoint(h, r.day, r.price), []);
+            this.sql.exec('UPDATE items SET hist = ? WHERE id = ?', JSON.stringify(hist), id);
+        }
     }
 
     rows(q, ...args) { return this.sql.exec(q, ...args).toArray(); }
 
     list(sort) {
-        return { total: this.rows('SELECT COUNT(*) n FROM items')[0].n, items: this.rows(`SELECT * FROM (${LIST}) ${ORDER[sort] || ORDER.new} LIMIT 100`) };
-    }
-
-    history(id) {
-        return { history: this.rows('SELECT day, price FROM prices WHERE item_id = ? ORDER BY day', id).map((r) => [r.day, r.price]) };
+        const all = this.rows('SELECT * FROM items').map(view);
+        const items = sort === 'low' ? all.filter((x) => x.price <= x.min && x.max > x.min) : all;
+        return { total: all.length, items: items.sort(SORT[sort] || SORT.new).slice(0, 100) };
     }
 
     byIds(w) {
-        return this.rows('SELECT id FROM items WHERE product_id = ? AND item_id = ? AND vendor_id = ?', w.productId, w.itemId, w.vendorItemId)[0]?.id;
+        return this.rows('SELECT * FROM items WHERE product_id = ? AND item_id = ? AND vendor_id = ?', w.productId, w.itemId, w.vendorItemId)[0];
     }
 
-    item(id) { return this.rows(`SELECT * FROM (${LIST}) WHERE id = ?`, id)[0]; }
-
-    async search(q, want) {
+    async search(q) {
         const r = await this.env.SEARCH.fetch('https://ttorae-search/search?store=coupang&q=' + encodeURIComponent(q), { headers: { Origin: ORIGINS[0] } });
         if (!r.ok) throw new Error('검색 API 응답 ' + r.status);
         const items = (await r.json()).stores?.coupang?.items;
         if (!items) throw new Error('검색 API 응답 형식이 달라요');
-        return findItem(items, want);
+        return items;
     }
 
-    savePrice(id, price) {
-        this.sql.exec('INSERT INTO prices VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET price = excluded.price', id, kstDay(), price);
-    }
-
-    async add(url, name) {
-        const want = parseLink(url);
-        if (!want) return no('쿠팡 상품 페이지 주소만 추적할 수 있어요.');
-        const old = this.byIds(want);
-        if (old) return { ok: true, existed: true, item: this.item(old) };
-        const q = String(name || '').trim().slice(0, 100) || want.q;
-        if (!q) return no('링크에 검색어가 없어요. 상품명을 적어 주세요.', NEED_NAME);
-        const hit = await this.search(q, want);
-        if (!hit) return no('쿠팡 검색 결과에서 이 옵션을 찾지 못했어요. 상품명을 더 정확히 적어 주세요.', NEED_NAME);
-        const ids = idsOf(hit.url);
-        const same = this.byIds(ids);
-        if (same) return { ok: true, existed: true, item: this.item(same) };
+    insert(ids, host, { url, name, image, query, price }) {
+        const old = this.byIds(ids);
+        if (old) return { ok: true, existed: true, item: view(old) };
         if (this.rows('SELECT COUNT(*) n FROM items')[0].n >= MAX_ITEMS) return no('추적할 수 있는 상품이 가득 찼어요.');
-        const { id } = this.rows(`INSERT INTO items (product_id, item_id, vendor_id, url, name, image, query, checked, added) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-            ids.productId, ids.itemId, ids.vendorItemId, hit.url, hit.title, hit.image || null, q, kstDay(), new Date().toISOString())[0];
-        this.savePrice(id, hit.price);
-        return { ok: true, existed: false, item: this.item(id) };
+        const day = kstDay();
+        const row = this.rows('INSERT INTO items (product_id, item_id, vendor_id, host, url, name, image, query, checked, added, hist) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
+            ids.productId, ids.itemId, ids.vendorItemId, host, url, name, image || null, query, day, new Date().toISOString(), JSON.stringify([[day, price]]))[0];
+        return { ok: true, existed: false, item: view(row) };
+    }
+
+    async add(input, typed) {
+        const { url, name: shared } = splitText(input);
+        const page = parsePage(url);
+        if (page) {
+            const ids = { productId: page.host + ':' + page.id, itemId: '', vendorItemId: '' };
+            const old = this.byIds(ids);
+            if (old) return { ok: true, existed: true, item: view(old) };
+            const p = await readPage(page.url);
+            return p ? this.insert(ids, page.host, { ...p, url: page.url, query: '' }) : no('이 페이지에서 가격을 읽지 못했어요.', { manual: true });
+        }
+        const want = parseLink(url);
+        if (!want) return no(/^https?:/.test(url) ? '이 쇼핑몰은 서버가 자동으로 확인할 수 없어요. 아래에서 직접 등록해 주세요.' : '상품 페이지 주소를 넣어 주세요.', { manual: /^https?:/.test(url) });
+        const old = want.productId && this.byIds(want);
+        if (old) return { ok: true, existed: true, item: view(old) };
+        const q = String(typed || '').trim().slice(0, 100) || shared || want.q;
+        if (!q) return no('쿠팡은 서버가 상품 페이지를 여는 것을 막아서 주소만으로는 이름을 알 수 없어요. 상품명을 적어 주세요.', { need: 'name' });
+        const short = q.split(/\s+/).slice(0, 3).join(' ');
+        let items = [];
+        for (const query of new Set([q, short])) {
+            items = [...items, ...await this.search(query)];
+            const hit = findItem(items, want);
+            if (hit) return this.insert(idsOf(hit.url), 'coupang.com', { url: hit.url, name: hit.title, image: hit.image, query, price: hit.price });
+        }
+        const unique = [...new Map(items.map((x) => [JSON.stringify(idsOf(x.url)), x])).values()];
+        const candidates = suggest(unique, q, want).map((c) => ({ ...c, q: items.indexOf(unique.find((x) => x.url === c.url)) < 10 ? q : short }));
+        return no(candidates.length ? '정확히 같은 옵션을 찾지 못했어요. 아래에서 골라 주세요.' : '쿠팡 검색에 나오지 않는 상품이에요. 상품명을 바꿔 다시 찾아보세요.', { need: 'name', candidates });
+    }
+
+    async check(it) {
+        if (it.host !== 'coupang.com') return readPage(it.url).catch((err) => { console.error(it.url, err); return null; });
+        const want = { productId: it.product_id, itemId: it.item_id, vendorItemId: it.vendor_id };
+        // 검색 API 오류는 여기서 던져서 실패 횟수에 넣지 않고 다음 실행 때 다시 시도
+        return findItem(await this.search(it.query), want) || findItem(await this.search(it.name), want);
     }
 
     // 오늘 아직 확인하지 않은 상품을 오래된 순으로 조금씩 확인
     async refresh() {
         const today = kstDay();
-        for (const it of this.rows(`SELECT * FROM items WHERE status <> 'stopped' AND checked < ? ORDER BY checked, id LIMIT ?`, today, PER_RUN)) {
-            const want = { productId: it.product_id, itemId: it.item_id, vendorItemId: it.vendor_id };
-            // 검색 API 오류는 여기서 던져서 실패 횟수에 넣지 않고 다음 실행 때 다시 시도
-            const hit = await this.search(it.query, want) || await this.search(it.name, want);
+        for (const it of this.rows("SELECT * FROM items WHERE status <> 'stopped' AND checked < ? ORDER BY checked, id LIMIT ?", today, PER_RUN)) {
+            const hit = await this.check(it);
             if (hit) {
-                this.savePrice(it.id, hit.price);
-                this.sql.exec(`UPDATE items SET checked = ?, fails = 0, status = 'on', url = ? WHERE id = ?`, today, hit.url, it.id);
+                this.sql.exec("UPDATE items SET checked = ?, fails = 0, status = 'on', hist = ?, url = ?, image = ? WHERE id = ?", today, JSON.stringify(addPoint(JSON.parse(it.hist), today, hit.price)), hit.url || it.url, hit.image || it.image, it.id);
             } else {
                 const stop = it.fails + 1 >= MAX_FAILS;
-                this.sql.exec('UPDATE items SET checked = ?, fails = fails + 1, status = ?, reason = ? WHERE id = ?', today, stop ? 'stopped' : 'retry', stop ? `${MAX_FAILS}일 동안 쿠팡 검색에서 찾지 못했어요` : null, it.id);
+                this.sql.exec('UPDATE items SET checked = ?, fails = fails + 1, status = ?, reason = ? WHERE id = ?', today, stop ? 'stopped' : 'retry', stop ? `${MAX_FAILS}일 동안 가격을 찾지 못했어요` : null, it.id);
             }
         }
     }
@@ -103,7 +134,6 @@ async function route(req, env) {
     const u = new URL(req.url);
     const key = `${req.method} ${u.pathname}`;
     if (key === 'GET /track/list') return [200, await tracker(env).list(u.searchParams.get('sort'))];
-    if (key === 'GET /track/item') return [200, await tracker(env).history(Number(u.searchParams.get('id')) || 0)];
     if (key !== 'POST /track/check') return [404, { error: 'not found' }];
     if (!ORIGINS.includes(req.headers.get('Origin'))) return [403, no('또래픽에서만 쓸 수 있어요.')];
     const { success } = await env.LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || '' });

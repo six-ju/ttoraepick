@@ -526,3 +526,13 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 .cmp.low { color: color-mix(in srgb, #16a34a 65%, var(--ink)); }
 .cmp.alt { color: color-mix(in srgb, #2563eb 65%, var(--ink)); }
 .cmp.verdict.high { color: color-mix(in srgb, #ea580c 65%, var(--ink)); }
+
+/* ---------- 여백·정렬 보정 ---------- */
+.hero-go { margin-top: 0; }
+.hero-sub { margin-bottom: 14px; }
+.curations { scroll-padding: 0 20px; }
+.tb-reads { max-width: 1280px !important; }
+.tb-grid { scrollbar-width: none; }
+.drawer-head .icon-btn { margin-left: auto; }
+@media (max-width: 860px) { .curations { scroll-padding: 0 12px; } .hero-go { margin-top: 0; } .hero-sub { margin-bottom: 12px; } }
+@media (max-width: 640px) { .tb-reads { padding: 0 12px !important; } }

@@ -122,7 +122,7 @@
     const box = $('#ageSwitch');
     $$('[data-age]', box).forEach(b => b.setAttribute('aria-selected', b.dataset.age === age));
     moveInd(box, $('.age-ind', box), $(`[data-age="${age}"]`, box));
-    $(`[data-age="${age}"]`, box).scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    centerIn(box, $(`[data-age="${age}"]`, box), true);
     setHeroWord(); loadKeywords(); renderCurations(); invalidate(); syncUrl();
     track('pageview', { referrer: 'age-switch' });
   }
@@ -140,6 +140,9 @@
     } catch { $('#kwBox').hidden = true; }
   }
   $('#kwList').addEventListener('click', e => { const b = e.target.closest('[data-kw]'); if (b) runSearch(b.dataset.kw); });
+
+  // 탭 줄만 가로로 움직인다. scrollIntoView 는 페이지까지 세로로 밀어 상단 고지를 가림
+  function centerIn(box, el, smooth) { box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' }); }
 
   // ---------- 카테고리 탭 + 슬라이드 ----------
   function renderCats() {
@@ -177,7 +180,7 @@
     $$('.cat-tab').forEach((t, i) => t.setAttribute('aria-selected', i === idx));
     const tab = $$('.cat-tab')[idx];
     moveInd($('#catTabs'), $('.cat-ind'), tab, animate);
-    tab.scrollIntoView({ inline: 'center', block: 'nearest', behavior: animate && !reduced ? 'smooth' : 'auto' });
+    centerIn($('#catTabs'), tab, animate && !reduced);
     $$('.cat-panel').forEach((p, i) => p.classList.toggle('active', i === idx));
     $('#catPrev').disabled = idx === 0; $('#catNext').disabled = idx === CATS.length - 1;
     if ($('#searchCat').value !== c.slug) { $('#searchCat').value = c.slug; loadBrands(); }

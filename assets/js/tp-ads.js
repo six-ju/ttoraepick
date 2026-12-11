@@ -15,6 +15,7 @@ if (/^\/(best\/\d+-|trends\/archive\/|price\/\d)/.test(location.pathname)) {
 // 홈 밖 페이지의 방문 기록(모든 공개 페이지에 있는 파일이라 여기서 불러옴)
 if (!document.getElementById('catViewport') && document.currentScript) {
   const s = document.createElement('script'); s.src = new URL('fb-log.js', document.currentScript.src); document.head.appendChild(s);
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/fix.css', document.currentScript.src); document.head.appendChild(l);
 }
 (() => {
   'use strict';

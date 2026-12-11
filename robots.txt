@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 Sitemap: https://ttorae.com/sitemap.xml
+Sitemap: https://ttorae.com/sitemap-guide.xml

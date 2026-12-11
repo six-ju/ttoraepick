@@ -1,10 +1,12 @@
 /* 또래픽 방문 행동 기록 → Firebase Firestore (정적 사이트용)
    - 보안 규칙상 '생성'만 가능하고, 읽기는 관리자(사장님 구글 계정)만 가능
-   - 개발 환경(file://, localhost), 자동화 브라우저, 관리자 본인 방문, 봇·속도 점검 UA, ?internal=1 로 표시한 브라우저는 기록하지 않음 (MHpN) */
+   - 개발 환경(file://, localhost), 자동화 브라우저, 관리자 본인 방문, 봇·속도 점검 UA, ?internal=1 로 표시한 브라우저는 기록하지 않음 (MHpN)
+   - 이름을 숨긴 봇을 거르려고, 사람이 실제로 움직인(마우스·터치·스크롤·키보드) 뒤에만 기록을 보냄
+   - 홈 밖 페이지는 tp-ads.js 가 이 파일을 불러오고, 여기서 방문을 기록함 */
 (() => {
   'use strict';
-  const C = window.TP_FB;
-  if (!C) return;
+  if (window.TP_LOG) return;
+  const C = window.TP_FB || { apiKey: 'AIzaSyArEhBIccZ5ebCM0bHHK3ZbIucaUZY17Qs', projectId: 'ttorae-d2663', appId: '1:1020922050683:web:64c2b731118f9905fb8ade' };
   const V = '10.12.2';
   let ready = null;
   const init = () => ready || (ready = (async () => {
@@ -17,12 +19,25 @@
   })().catch(e => { console.warn('[tp] 기록 모듈 로드 실패', e); return null; }));
   const device = () => /iPad|Tablet/i.test(navigator.userAgent) ? 'tablet' : /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'mobile' : 'desktop';
   const str = (v, n) => String(v).slice(0, n);
-  const BOT = /bot|crawl|spider|slurp|lighthouse|pagespeed|headless|inspectiontool|gtmetrix|pingdom|uptime/i;
+  const BOT = /bot|crawl|spider|slurp|lighthouse|pagespeed|headless|inspectiontool|gtmetrix|pingdom|uptime|yeti|google(?!app)|daumoa|externalhit|kakaotalk-scrap|phantom|puppeteer|playwright/i;
   try { if (/[?&]internal=1(&|$)/.test(location.search)) localStorage.setItem('tp_owner', '1'); } catch { /* 무시 */ } // 점검·내 폰 등은 주소 끝에 ?internal=1 한 번 열면 이후 통계 제외
   const skip = () => BOT.test(navigator.userAgent) || location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || navigator.webdriver || localStorage.getItem('tp_owner') === '1';
 
+  // 사람이 움직이기 전의 기록은 모아 두고, 끝까지 움직임이 없으면 버림
+  let human = false, waiting = [];
+  const SIGNS = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+  const moved = (e) => {
+    if (!e.isTrusted) return;
+    SIGNS.forEach((t) => removeEventListener(t, moved, true));
+    human = true;
+    const list = waiting; waiting = [];
+    window.TP_LOG(list);
+  };
+  SIGNS.forEach((t) => addEventListener(t, moved, { capture: true, passive: true }));
+
   window.TP_LOG = async (events) => {
     if (skip() || !events || !events.length) return;
+    if (!human) { waiting = waiting.concat(events).slice(0, 100); return; }
     const x = await init();
     if (!x) return;
     const { db, fl } = x;
@@ -41,4 +56,13 @@
       fl.addDoc(col, d).catch(() => { /* 규칙 위반·네트워크 오류는 무시 */ });
     }
   };
+
+  // 홈은 app.js 가 기록함
+  if (!document.getElementById('catViewport')) {
+    try {
+      const sid = sessionStorage.getItem('tp_sid') || Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem('tp_sid', sid);
+      window.TP_LOG([{ type: 'pageview', sid, from: sessionStorage.getItem('tp_from') || '', referrer: document.referrer }]);
+    } catch { /* 저장소를 막은 브라우저는 기록하지 않음 */ }
+  }
 })();

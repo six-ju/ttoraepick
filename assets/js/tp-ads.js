@@ -6,6 +6,10 @@
    - 애드핏 운영정책: 한 페이지 광고 4개 초과 금지 → 사이드 2개 + 본문 2개 (사이드가 없으면 본문 3개).
      홈은 app.js가 같은 페이지의 애드핏 광고 수(사이드 포함)를 세서 목록·상세 광고를 4개 안으로 맞춤
    - 같은 광고단위는 한 페이지에 한 번만. 광고가 없으면 자리를 접어서 빈 칸이 안 보이게 함 */
+// 홈 밖 페이지의 방문 기록(모든 공개 페이지에 있는 파일이라 여기서 불러옴)
+if (!document.getElementById('catViewport') && document.currentScript) {
+  const s = document.createElement('script'); s.src = new URL('fb-log.js', document.currentScript.src); document.head.appendChild(s);
+}
 (() => {
   'use strict';
   const U = window.TP_ADFIT;

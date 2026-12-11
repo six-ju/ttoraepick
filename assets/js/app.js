@@ -946,7 +946,8 @@
       if (!isMobile()) { el.closest('.tp-sw')?.setAttribute('hidden', ''); return; }
       if ($('#curations')?.hidden) { delete el.dataset.done; return; } // renderCurations 뒤에 다시 호출
     }
-    const af = META.ads.provider === 'adfit' && META.ads.adfit && META.ads.adfit[code];
+    const off = window.TP_REVIEW && !['top_banner', 'detail_bottom'].includes(code); // 애드센스 심사 동안 줄임 (tp-ads.js)
+    const af = !off && META.ads.provider === 'adfit' && META.ads.adfit && META.ads.adfit[code];
     if (META.ads.provider === 'adfit' && !af) { const box = el.closest('.tp-scard'); box ? box.remove() : el.closest('.tp-sw')?.setAttribute('hidden', ''); return; } // 애드핏 단위가 없는 자리(하단 등)는 비움
     if (af) { // 카카오 애드핏 (애드센스 승인 전). 자리마다 PC용·모바일용 광고단위를 따로 둠
       // 화면에 보이지 않는 옆 카테고리 패널은 광고를 미뤄 둠 (그 패널로 넘어갈 때 refreshAds가 다시 그림)

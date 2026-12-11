@@ -144,6 +144,9 @@
   // 탭 줄만 가로로 움직인다. scrollIntoView 는 페이지까지 세로로 밀어 상단 고지를 가림
   function centerIn(box, el, smooth) { box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' }); }
 
+  // 상품이 먼저 보이게 기획전·읽을거리는 상품 아래로. 봇이 index.html 을 예전 순서로 되돌려도 유지된다
+  if ($('#curations').compareDocumentPosition($('#catViewport')) & Node.DOCUMENT_POSITION_FOLLOWING) $('#main').append($('#curations'), $('.tp-cur'), $('.tb-reads'));
+
   // ---------- 카테고리 탭 + 슬라이드 ----------
   function renderCats() {
     CATS = [{ slug: 'all', name: '전체', icon: '✨', count: META.categories.reduce((s, c) => s + c.count, 0) }, ...META.categories];

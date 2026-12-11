@@ -536,3 +536,11 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 .drawer-head .icon-btn { margin-left: auto; }
 @media (max-width: 860px) { .curations { scroll-padding: 0 12px; } .hero-go { margin-top: 0; } .hero-sub { margin-bottom: 12px; } }
 @media (max-width: 640px) { .tb-reads { padding: 0 12px !important; } }
+
+/* 첫 화면에서 상품이 보이게: 바로가기는 한 줄로 밀어 보기 */
+@media (max-width: 640px) {
+  .hero-go { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+  .hero-go > * { flex: none; }
+  .hero-title .br-m, .hero-sub { display: none; }
+  .hero-title { font-size: 28px; margin-bottom: 14px; }
+}

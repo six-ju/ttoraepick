@@ -247,14 +247,6 @@ html.lock, html.lock body { overflow: hidden; }
 .spark { width: 100%; height: 64px; }
 .spark path.l { stroke: var(--brand); stroke-width: 2; fill: none; }
 .spark path.a { fill: color-mix(in srgb, var(--brand) 14%, transparent); stroke: none; }
-.d-vote { padding: 14px; border: 1px solid var(--line); border-radius: 16px; }
-.v-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.v-head select { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); color: var(--ink); font: inherit; font-size: 16px; }
-.v-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.v-btns button { min-height: 48px; border-radius: 12px; background: var(--chip); color: var(--ink); font-weight: 700; border: 2px solid transparent; }
-.v-btns [aria-pressed="true"] { border-color: var(--brand); }
-.v-res { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 10px 0 0; font-size: 13px; color: var(--ink2); }
-.v-res .me { color: var(--brand); }
 .d-cta { display: flex; gap: 8px; margin-top: 4px; }
 .buy { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 58px; padding: 0 14px; text-align: center; border-radius: 16px; background: var(--grad); color: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 12px 28px rgba(255,61,110,.32); transition: transform .25s var(--spring), box-shadow .25s; position: relative; overflow: hidden; }
 .buy::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%); transform: translateX(-100%); animation: shine 2.8s infinite 1s; }
@@ -514,33 +506,3 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 .hero-go a:hover { transform: translateY(-1px); border-color: var(--brand); }
 @media (max-width: 640px) { .hero-go { margin: -6px 0 14px; gap: 6px; } .hero-go a { padding: 6px 11px; font-size: 13px; } }
 .tb-reads { margin-top: 28px !important; margin-bottom: 28px !important; }
-
-/* 가격 판단·선물 찾기 */
-.cmp.verdict { font-size: 14px; padding: 8px 12px; margin: 12px 0 0; flex-wrap: wrap; }
-.cmp.verdict.normal { background: var(--chip); color: var(--ink2); }
-.cmp.verdict.high { background: color-mix(in srgb, #ea580c 13%, transparent); color: #c2410c; }
-.hero-go button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card, #fff); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.hero-go button:hover { border-color: var(--brand); }
-.gift-form { display: flex; gap: 8px; padding: 8px 10px 0; }
-.gift-form select { flex: 1; min-width: 0; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); font: inherit; font-size: 14px; }
-.cmp.low { color: color-mix(in srgb, #16a34a 65%, var(--ink)); }
-.cmp.alt { color: color-mix(in srgb, #2563eb 65%, var(--ink)); }
-.cmp.verdict.high { color: color-mix(in srgb, #ea580c 65%, var(--ink)); }
-
-/* ---------- 여백·정렬 보정 ---------- */
-.hero-go { margin-top: 0; }
-.hero-sub { margin-bottom: 14px; }
-.curations { scroll-padding: 0 20px; }
-.tb-reads { max-width: 1280px !important; }
-.tb-grid { scrollbar-width: none; }
-.drawer-head .icon-btn { margin-left: auto; }
-@media (max-width: 860px) { .curations { scroll-padding: 0 12px; } .hero-go { margin-top: 0; } .hero-sub { margin-bottom: 12px; } }
-@media (max-width: 640px) { .tb-reads { padding: 0 12px !important; } }
-
-/* 첫 화면에서 상품이 보이게: 바로가기는 한 줄로 밀어 보기 */
-@media (max-width: 640px) {
-  .hero-go { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
-  .hero-go > * { flex: none; }
-  .hero-title .br-m, .hero-sub { display: none; }
-  .hero-title { font-size: 28px; margin-bottom: 14px; }
-}

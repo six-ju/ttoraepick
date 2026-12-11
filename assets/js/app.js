@@ -122,7 +122,7 @@
     const box = $('#ageSwitch');
     $$('[data-age]', box).forEach(b => b.setAttribute('aria-selected', b.dataset.age === age));
     moveInd(box, $('.age-ind', box), $(`[data-age="${age}"]`, box));
-    centerIn(box, $(`[data-age="${age}"]`, box), true);
+    $(`[data-age="${age}"]`, box).scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     setHeroWord(); loadKeywords(); renderCurations(); invalidate(); syncUrl();
     track('pageview', { referrer: 'age-switch' });
   }
@@ -140,12 +140,6 @@
     } catch { $('#kwBox').hidden = true; }
   }
   $('#kwList').addEventListener('click', e => { const b = e.target.closest('[data-kw]'); if (b) runSearch(b.dataset.kw); });
-
-  // 탭 줄만 가로로 움직인다. scrollIntoView 는 페이지까지 세로로 밀어 상단 고지를 가림
-  function centerIn(box, el, smooth) { box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' }); }
-
-  // 상품이 먼저 보이게 기획전·읽을거리는 상품 아래로. 봇이 index.html 을 예전 순서로 되돌려도 유지된다
-  if ($('#curations').compareDocumentPosition($('#catViewport')) & Node.DOCUMENT_POSITION_FOLLOWING) $('#main').append($('#curations'), $('.tp-cur'), $('.tb-reads'));
 
   // ---------- 카테고리 탭 + 슬라이드 ----------
   function renderCats() {
@@ -183,7 +177,7 @@
     $$('.cat-tab').forEach((t, i) => t.setAttribute('aria-selected', i === idx));
     const tab = $$('.cat-tab')[idx];
     moveInd($('#catTabs'), $('.cat-ind'), tab, animate);
-    centerIn($('#catTabs'), tab, animate && !reduced);
+    tab.scrollIntoView({ inline: 'center', block: 'nearest', behavior: animate && !reduced ? 'smooth' : 'auto' });
     $$('.cat-panel').forEach((p, i) => p.classList.toggle('active', i === idx));
     $('#catPrev').disabled = idx === 0; $('#catNext').disabled = idx === CATS.length - 1;
     if ($('#searchCat').value !== c.slug) { $('#searchCat').value = c.slug; loadBrands(); }
@@ -311,16 +305,15 @@
   function panelHead(slug, total) {
     const c = CATS.find(x => x.slug === slug);
     const ageLabel = state.age === 'all' ? '전체 연령' : META.ages.find(a => a.code === state.age)?.label;
-    return `<div class="panel-head"><h2>${c.icon} ${esc(c.name)}${total !== null ? `<small>${num(total)}개</small>` : ''}</h2><span class="src-note">${esc(ageLabel)} 기준 · ${state.sort === 'low' ? '2주 넘게 기록한 가격 중 지금이 가장 싼 상품' : state.age === 'all' ? '판매처 순위 + 또래픽 반응 점수' : '이 연령에서 유독 인기인 상품 먼저'} · <a href="${STATIC ? ROOT : '/'}ranking.html">순위 기준</a></span></div>`;
+    return `<div class="panel-head"><h2>${c.icon} ${esc(c.name)}${total !== null ? `<small>${num(total)}개</small>` : ''}</h2><span class="src-note">${esc(ageLabel)} 기준 · 판매처 순위 + 또래픽 반응 점수 · <a href="${STATIC ? ROOT : '/'}ranking.html">순위 기준</a></span></div>`;
   }
   const skeletons = n => Array.from({ length: n }, () => '<div class="skel"><div class="s-img"></div><div class="s-line"></div><div class="s-line w60"></div></div>').join('');
   const emptyHtml = () => `<div class="empty"><b>🔍</b>조건에 맞는 상품이 없어요.<br>검색어나 필터를 바꿔 보세요.${state.q || state.brand || state.source !== 'all' ? '<br><button class="more" data-reset>필터 초기화</button>' : ''}</div>`;
-  const RANK_BY = { coupang: '검색어', naver: '많이 본' }; // 연령 순위의 근거: 쿠팡은 상품이 아니라 검색어 순위
   function cardHtml(p, i, { rank = true } = {}) {
     const src = META.sources.find(s => s.code === p.source) || {};
-    const ranks = Object.entries(p.ages || {}).sort((a, b) => (b[0] === state.age) - (a[0] === state.age) || a[1] - b[1]);
+    const ranks = Object.entries(p.ages || {}).sort((a, b) => a[1] - b[1]);
     const showRank = rank && state.sort === 'popular' && !state.q;
-    const ageTags = ranks.slice(0, 2).map(([a, r]) => `<span class="age-tag ${a === state.age ? 'cur' : ''}">${ageName(a)} ${RANK_BY[p.source] || ''} ${r}위</span>`).join('');
+    const ageTags = ranks.slice(0, 3).map(([a, r]) => `<span class="age-tag ${a === state.age ? 'cur' : ''}">${a === '60' ? '60대+' : a + '대'} ${r}위</span>`).join('');
     return `<article class="card" data-id="${p.id}" style="--i:${i % 12}">
       <button class="card-hit" data-open="${p.id}" aria-label="${esc(p.title)} 상세 보기">
         <div class="thumb"><img src="${esc(p.image || PLACEHOLDER)}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer">
@@ -342,7 +335,6 @@
   }
   // 가격 비교 배지: 내가 최저가면 '최저가', 다른 곳이 더 싸면 그곳 가격
   function cmpHtml(p) {
-    if (p.lowDrop) return '<div class="cmp low">✓ 지금 최저가 <small>최고가보다 ' + p.lowDrop + '%↓</small></div>';
     const offs = (p.offers || []).filter(o => o.price);
     if (!offs.length || !p.price) return '';
     const min = offs.reduce((a, b) => (b.price < a.price ? b : a));
@@ -422,15 +414,7 @@
   $('#searchCat').addEventListener('change', () => { loadBrands(); });
   $('#searchBrand').addEventListener('change', e => { state.source = e.target.value || 'all'; syncSourceUI(); const idx = CATS.findIndex(c => c.slug === $('#searchCat').value); if (idx !== activeIdx) goTo(idx, true); invalidate(); syncUrl(); });
   $('#searchForm').addEventListener('submit', e => { e.preventDefault(); runSearch($('#searchInput').value.trim(), true); });
-  async function openLink(url) {
-    hideSuggest(); closeSearchSheet(); $('#searchInput').value = ''; $('#searchClear').hidden = true;
-    toast('상품을 찾는 중이에요…');
-    const { id } = await api('/api/products/link?u=' + encodeURIComponent(url)).catch(() => ({}));
-    if (id) return openDetail(id, null);
-    location.href = ROOT + 'track/index.html#' + encodeURIComponent(url);
-  }
   function runSearch(text, fromForm) {
-    if (/^https?:\/\//.test(text)) return openLink(text);
     state.q = text;
     $('#searchInput').value = text; $('#searchClear').hidden = !text;
     if (fromForm) { state.source = $('#searchBrand').value || 'all'; syncSourceUI(); }
@@ -526,7 +510,7 @@
       + '<div class="d-body">'
       + '<div class="d-src"><span class="dot" style="background:' + src.color + '"></span>' + esc(src.name || p.source) + (p.brand ? ' · ' + esc(p.brand) : '') + (cat ? ' · ' + cat.icon + ' ' + esc(cat.name) : '') + (p.metric && METRIC[p.metric] ? ' · ' + METRIC[p.metric] + ' 상품' : '') + '</div>'
       + '<h2 class="d-title" id="dTitle">' + esc(p.title) + '</h2>'
-      + (ranks.length ? '<div class="d-ranks">' + ranks.map(([a, r]) => '<span class="d-rank ' + (a === state.age ? 'cur' : '') + '">' + ageName(a) + ' ' + (RANK_BY[p.source] || '') + ' <b>' + r + '위</b></span>').join('') + '</div>' : '')
+      + (ranks.length ? '<div class="d-ranks">' + ranks.map(([a, r]) => '<span class="d-rank ' + (a === state.age ? 'cur' : '') + '">' + ageName(a) + ' <b>' + r + '위</b></span>').join('') + '</div>' : '')
       + '<div class="d-price">' + (p.discountRate ? '<span class="disc">' + p.discountRate + '%</span>' : '') + '<strong>' + won(p.price) + '</strong>' + (p.originalPrice ? '<del>' + won(p.originalPrice) + '</del>' : '')
       + (offers.length > 1 && best.self ? '<span class="lowest">최저가</span>' : '')
       + '<span class="when">' + esc(META.site.priceNotice) + (p.updatedAt ? ' (수집 ' + esc(String(p.updatedAt).slice(0, 16)) + ')' : '') + '</span></div>'
@@ -537,7 +521,6 @@
       + '<div class="fact"><span>' + (p.keyword ? '연관 검색어' : '판매처 순위') + '</span><b>' + (p.keyword ? '#' + esc(p.keyword) : (p.sourceRank ? p.sourceRank + '위' : '-')) + '</b></div>'
       + '</div>'
       + '<div id="dSpark"></div>'
-      + '<div class="d-vote" id="dVote" hidden></div>'
       + ((p.badges || []).length ? '<div class="d-ranks">' + p.badges.map(b => '<span class="d-rank">' + esc(b) + '</span>').join('') + '</div>' : '')
       + '<div class="d-cta">'
       + '<a class="buy" href="' + esc(best ? best.href : buyHref(p)) + '" target="_blank" rel="sponsored noopener nofollow">' + esc(buyLabel) + (cheaperElsewhere ? ' · ' + won(best.price) : '') + ' <svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></a>'
@@ -559,17 +542,12 @@
     const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
     return '<div class="spark-wrap"><span>가격 추이 (최저 ' + won(mn) + ')</span><svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none"><path class="a" d="' + d + ' L' + w + ' ' + h + ' L0 ' + h + 'Z"/><path class="l" d="' + d + '"/></svg></div>';
   }
-  function verdictHtml(v) {
-    if (!v) return '';
-    const t = v.level === 'low' ? '✓ 기록한 가격 중 지금이 가장 싸요 <small>최고가보다 ' + v.pct + '%↓</small>' : v.level === 'high' ? '평소보다 ' + v.pct + '% 비싸요 <small>급하지 않으면 기다려 보세요</small>' : '평소와 비슷한 가격이에요';
-    return '<div class="cmp verdict ' + v.level + '">' + t + '</div>';
-  }
   let guideLinksP;
   const guideLinks = () => guideLinksP || (guideLinksP = fetch('guide/links.json').then(r => (r.ok ? r.json() : [])).catch(() => []));
   function fillExtras(p) {
     const sheet = $('#detailSheet');
     const ph = (p.priceHistory || []).filter(x => x.price);
-    if ($('#dSpark', sheet)) $('#dSpark', sheet).innerHTML = verdictHtml(p.verdict) + (ph.length >= 2 ? sparkline(ph) : '');
+    if ($('#dSpark', sheet)) $('#dSpark', sheet).innerHTML = ph.length >= 2 ? sparkline(ph) : '';
     if ($('#dOffers', sheet) && p.offers) $('#dOffers', sheet).innerHTML = offersHtml(p, offersOf(p));
     const rel = $('#dRel', sheet);
     if (rel && (p.related || []).length && !rel.dataset.done) {
@@ -596,45 +574,12 @@
       }).catch(() => {});
     }
   }
-  // 또래 투표. 보고 있는 연령 탭은 선물용일 수 있어 투표하는 사람의 나이대를 따로 묻는다
-  const VOTE_API = 'https://ttorae-track.ttorae.workers.dev/vote';
-  const myVotes = () => JSON.parse(localStorage.getItem('tp_votes') || '{}');
-  const votePct = r => r.n < 5 ? r.n + '명 중 ' + r.up + '명' : Math.round(r.up / r.n * 100) + '%';
-  function drawVote(id, rows) {
-    const box = $('#dVote');
-    if (!box || detailOpen !== id) return;
-    const mine = myVotes()[id], age = localStorage.getItem('tp_myage') || '';
-    const btn = (up, label) => '<button type="button" data-vote="' + up + '" aria-pressed="' + (mine === up) + '">' + label + '</button>';
-    box.hidden = false;
-    box.innerHTML = '<div class="v-head"><b>나라면 살까요?</b><select aria-label="내 나이대"><option value="">내 나이대</option>'
-      + ['10', '20', '30', '40', '50', '60'].map(a => '<option value="' + a + '"' + (a === age ? ' selected' : '') + '>' + ageName(a) + '</option>').join('') + '</select></div>'
-      + '<div class="v-btns">' + btn(1, '👍 살래요') + btn(0, '👎 안 살래요') + '</div>'
-      + '<p class="v-res" aria-live="polite">' + (rows.length ? '살래요 · ' + rows.map(r => '<span' + (r.age === age ? ' class="me"' : '') + '>' + ageName(r.age) + ' <b>' + votePct(r) + '</b></span>').join('') : '아직 투표가 없어요. 첫 번째로 골라 보세요!') + '</p>';
-    $('select', box).onchange = e => localStorage.setItem('tp_myage', e.target.value);
-    $$('[data-vote]', box).forEach(b => { b.onclick = () => sendVote(id, +b.dataset.vote); });
-  }
-  const voteRows = r => { if (!r.ok) throw new Error('투표 서버 응답 ' + r.status); return r.json(); };
-  // 서버가 응답하지 않으면 투표 칸을 숨긴 채 둔다
-  const loadVote = id => fetch(VOTE_API + '?id=' + id).then(voteRows).then(rows => drawVote(id, rows)).catch(() => {});
-  async function sendVote(id, up) {
-    const sel = $('#dVote select');
-    if (!sel.value) { toast('내 나이대를 먼저 골라 주세요'); sel.focus(); return; }
-    try {
-      const voter = localStorage.getItem('tp_voter') || crypto.randomUUID();
-      localStorage.setItem('tp_voter', voter);
-      const rows = await fetch(VOTE_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, age: sel.value, up: up === 1, voter }) }).then(voteRows);
-      localStorage.setItem('tp_votes', JSON.stringify({ ...myVotes(), [id]: up }));
-      drawVote(id, rows);
-      $('#dVote [data-vote="' + up + '"]')?.focus();
-    } catch { toast('투표하지 못했어요. 잠시 뒤 다시 눌러 주세요'); }
-  }
   function fillDetail(p) {
     const box = $('#detailScroll');
     box.innerHTML = detailHtml(p);
     bindImgs(box);
     $$('.tp-slot', box).forEach(renderAd);
     box.scrollTop = 0;
-    loadVote(p.id);
     const c = productCache.get(p.id);
     if (c && c.related) fillExtras(c); // 이미 받아온 데이터가 있으면 바로 채움
   }
@@ -753,52 +698,15 @@
     drawerTab = tab; drawerCustom = custom;
     $('#drawer').hidden = false; document.documentElement.classList.add('lock');
     $('.seg', $('#drawer')).hidden = !!custom;
-    $('#drawerList').scrollTop = 0;
     renderDrawer();
   }
   function renderDrawer() {
     $$('.seg button', $('#drawer')).forEach(b => b.classList.toggle('on', b.dataset.tab === drawerTab));
     const list = drawerCustom ? drawerCustom.items : store.get(drawerTab === 'wish' ? 'tp_wish' : 'tp_recent');
-    const head = drawerCustom ? (drawerCustom.form || '') + `<div style="padding:8px 10px 14px"><b style="font-size:18px">${esc(drawerCustom.title)}</b><div class="s" style="color:var(--ink3);font-size:13px">${esc(drawerCustom.subtitle || '')}</div></div>` : '';
+    const head = drawerCustom ? `<div style="padding:8px 10px 14px"><b style="font-size:18px">${esc(drawerCustom.title)}</b><div class="s" style="color:var(--ink3);font-size:13px">${esc(drawerCustom.subtitle || '')}</div></div>` : '';
     $('#drawerList').innerHTML = head + (list.length ? list.map(p => `<button class="dl-item" data-dopen="${p.id}"><img src="${esc(p.image || PLACEHOLDER)}" alt="" referrerpolicy="no-referrer"><div><div class="s">${esc(META.sources.find(s => s.code === p.source)?.name || '')} ${p.brand ? '· ' + esc(p.brand) : ''}</div><div class="t">${esc(p.title)}</div><div class="p">${won(p.price)}</div></div></button>`).join('')
       : `<div class="empty"><b>${drawerTab === 'wish' ? '🤍' : '👀'}</b>${drawerTab === 'wish' ? '하트를 눌러 마음에 드는 상품을 모아 보세요' : '최근 본 상품이 없어요'}</div>`);
-    if (!drawerCustom && drawerTab === 'wish' && list.length) showWishDrop(list);
   }
-  // 찜한 때 가격(mini 에 저장됨)과 지금 가격 비교
-  async function showWishDrop(list) {
-    const d = await api('/api/products?ids=' + list.map(p => p.id).join(',')).catch(() => null);
-    if (!d || drawerCustom || drawerTab !== 'wish') return;
-    for (const now of d.items) {
-      const was = list.find(p => p.id === now.id), el = $('#drawerList [data-dopen="' + now.id + '"] .p');
-      if (!el || !was.price || !now.price || was.price === now.price) continue;
-      const diff = now.price - was.price;
-      el.innerHTML = won(now.price) + ' <span class="cmp ' + (diff < 0 ? 'low' : 'alt') + '">찜할 때보다 ' + num(Math.abs(diff)) + '원 ' + (diff < 0 ? '↓' : '↑') + '</span>';
-    }
-  }
-  // ---------- 선물 찾기: 나이 × 예산 × 분야 ----------
-  const GIFT_CATS = ['beauty', 'acc', 'fashion', 'digital', 'food', 'sports'];
-  const BUDGETS = [['10000-30000', '1~3만원'], ['30000-50000', '3~5만원'], ['50000-100000', '5~10만원'], ['100000-300000', '10~30만원']];
-  const gift = { age: '50', budget: '30000-50000', cat: 'beauty' };
-  function giftForm() {
-    const sel = (k, label, opts) => '<select data-gift="' + k + '" aria-label="' + label + '">' + opts.map(([v, t]) => '<option value="' + v + '"' + (gift[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
-    return '<div class="gift-form">' + sel('age', '받는 사람 나이', META.ages.filter(a => a.code !== 'all').map(a => [a.code, a.label])) + sel('cat', '선물 종류', GIFT_CATS.map(s => [s, META.categories.find(c => c.slug === s).name])) + sel('budget', '예산', BUDGETS) + '</div>';
-  }
-  let giftReq = 0;
-  async function openGift() {
-    const my = ++giftReq, [min, max] = gift.budget.split('-'), title = ageName(gift.age) + ' 선물 찾기';
-    openDrawer('custom', { form: giftForm(), title, subtitle: '찾는 중이에요…', items: [] });
-    $('#drawerList .empty')?.remove();
-    const d = await api('/api/products?' + new URLSearchParams({ age: gift.age, category: gift.cat, min, max, limit: 60 })).catch(() => null);
-    if (my !== giftReq || $('#drawer').hidden) return;
-    const items = (d ? d.items : []).filter(p => p.ageRank).slice(0, 20);
-    openDrawer('custom', { form: giftForm(), title, subtitle: !d ? '불러오지 못했어요. 다시 골라 주세요.' : items.length ? '이 나이대에서 유독 인기인 상품부터 보여드려요' : '조건에 맞는 인기 상품이 없어요. 예산이나 종류를 바꿔 보세요.', items });
-    if (!items.length) $('#drawerList .empty')?.remove();
-  }
-  $('#drawerList').addEventListener('change', e => {
-    const k = e.target.dataset.gift; if (!k) return;
-    gift[k] = e.target.value;
-    openGift().then(() => $('#drawerList [data-gift="' + k + '"]')?.focus());
-  });
   const closeDrawer = () => { $('#drawer').hidden = true; if (!detailOpen) document.documentElement.classList.remove('lock'); };
   $('#openWish').onclick = () => openDrawer('wish');
   $('#drawer').addEventListener('click', e => {
@@ -952,8 +860,7 @@
       if (!isMobile()) { el.closest('.tp-sw')?.setAttribute('hidden', ''); return; }
       if ($('#curations')?.hidden) { delete el.dataset.done; return; } // renderCurations 뒤에 다시 호출
     }
-    const off = window.TP_REVIEW && !['top_banner', 'detail_bottom'].includes(code); // 애드센스 심사 동안 줄임 (tp-ads.js)
-    const af = !off && META.ads.provider === 'adfit' && META.ads.adfit && META.ads.adfit[code];
+    const af = META.ads.provider === 'adfit' && META.ads.adfit && META.ads.adfit[code];
     if (META.ads.provider === 'adfit' && !af) { const box = el.closest('.tp-scard'); box ? box.remove() : el.closest('.tp-sw')?.setAttribute('hidden', ''); return; } // 애드핏 단위가 없는 자리(하단 등)는 비움
     if (af) { // 카카오 애드핏 (애드센스 승인 전). 자리마다 PC용·모바일용 광고단위를 따로 둠
       // 화면에 보이지 않는 옆 카테고리 패널은 광고를 미뤄 둠 (그 패널로 넘어갈 때 refreshAds가 다시 그림)
@@ -1004,10 +911,6 @@
       $('#updatedAt').textContent = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 업데이트 · 상품 ${num(META.sources.reduce((s, x) => s + x.count, 0))}개`;
     }
     if (!META.ages.some(a => a.code === state.age)) state.age = 'all';
-    $('#sortSel').add(new Option('지금 최저가', 'low'), 1); // index.html 은 자동 생성이라 여기서 추가
-    $('.hero-go')?.insertAdjacentHTML('beforeend', '<button type="button" id="openGift"><span aria-hidden="true">🎁</span>선물 찾기</button>');
-    $('.tb-grid a')?.insertAdjacentHTML('afterend', '<a href="guide/price-study.html"><b>쿠팡 할인, 기다리면 또 올까?</b><span>상품 1,365개의 가격을 6주 동안 기록해 분석했어요.</span></a><a href="guide/discount-rate.html"><b>‘50% 할인’, 정말 반값일까?</b><span>할인율과 실제 가격 기록을 비교해 봤어요.</span></a>');
-    $('#openGift')?.addEventListener('click', openGift);
     renderAges(); renderSources(); renderCats();
     enhanceSelect($('#searchCat'), { title: '카테고리 선택' });
     enhanceSelect($('#searchBrand'), { title: '쇼핑몰 선택' });

@@ -241,7 +241,7 @@
     const days = fillDays(d.daily);
     const revTotal = (c.commission || 0), prevRev = (p.commission || 0);
     const kpis = [
-      ['👥 방문자 (세션)', c.visitors, p.visitors, days.map(x => x.visitors || 0)],
+      ['👥 방문자 (세션)', c.visitors, p.visitors, days.map(x => x.pageviews || 0)],
       ['📄 페이지뷰', c.pageviews, p.pageviews, days.map(x => x.pageviews || 0)],
       ['👀 상품 상세 조회', c.views, p.views, days.map(x => x.views || 0)],
       ['🛒 구매 이동 (아웃링크)', c.clicks, p.clicks, days.map(x => x.clicks || 0)],
@@ -253,10 +253,7 @@
     const ap = d.coupangApproval, apPct = Math.min(100, ap.gmv / ap.goal * 100);
     $('#banner').hidden = !(d.demoCount && S.demo);
     $('#banner').innerHTML = `ℹ️ 데모(가상) 데이터 ${num(d.demoCount)}건이 포함되어 있습니다. 실제 운영 데이터만 보려면 상단 <b>데모 포함</b>을 끄세요. 설정 &gt; 데모 데이터 삭제로 지울 수 있습니다.`;
-    const t = d.today, y = d.yesterday;
     v.innerHTML = `
-      <div class="card" style="margin-bottom:14px"><h3>📅 오늘 <span class="sub">한국 시간 0시부터 · 봇 제외 · 어제 같은 시각과 비교 (어제 하루 방문자 ${num(d.yesterdayAll.visitors)}명)</span></h3>
-        <div class="grid g4 kpis">${[['👥 오늘 방문자', t.visitors, y.visitors], ['📄 오늘 페이지뷰', t.pageviews, y.pageviews], ['👀 오늘 상품 조회', t.views, y.views], ['🛒 오늘 구매 이동', t.clicks, y.clicks]].map(([lb, a, b], i) => `<div class="card kpi ${i ? '' : 'accent'}"><div class="lb">${lb}</div><div class="v">${num(a)}</div>${delta(a, b).replace(`이전 ${S.days}일 대비`, '어제 이때 대비')}</div>`).join('')}</div></div>
       <div class="grid g4 kpis">${kpis.map(([lb, cv, pv, sp, txt, ptxt], i) => `<div class="card kpi ${i === 7 ? 'accent' : ''}"><div class="lb">${lb}</div><div class="v">${txt || num(cv)}</div>${txt && ptxt ? `<span class="d flat">이전 ${ptxt}</span>` : delta(cv, pv)}${sp ? chart.spark(sp, i === 7 ? '#fff' : '#ff4a5c') : ''}</div>`).join('')}</div>
       
       <div class="grid g21">
@@ -298,7 +295,6 @@
       </div>`;
     
     chart.line($('#cTraffic'), days.map(x => x.d), [
-      { name: '방문자', color: '#14b8a6', values: days.map(x => x.visitors || 0) },
       { name: '페이지뷰', color: '#8b5cf6', values: days.map(x => x.pageviews || 0) },
       { name: '상품 조회', color: '#3b82f6', values: days.map(x => x.views || 0) },
       { name: '구매 이동', color: '#ff4a5c', values: days.map(x => x.clicks || 0) },
@@ -318,7 +314,7 @@
       try {
         const l = await GET('/api/admin/live');
         $('#liveN') && ($('#liveN').textContent = `최근 5분 ${l.last5min}명`);
-        const L = { pageview: '방문', age: '연령변경', view: '조회', click: '구매이동', wish: '찜', search: '검색', ad_impression: '광고노출', share: '공유', unwish: '찜해제', ad_click: '광고클릭' };
+        const L = { pageview: '방문', view: '조회', click: '구매이동', wish: '찜', search: '검색', ad_impression: '광고노출', share: '공유', unwish: '찜해제', ad_click: '광고클릭' };
         $('#live') && ($('#live').innerHTML = l.events.slice(0, 14).map(e => `<div class="li"><span class="tag ${e.type === 'click' ? 'ok' : e.type === 'search' ? 'info' : ''}">${L[e.type] || e.type}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(e.title || e.query || '')}</span><span class="muted">${e.age ? AGE[e.age] : ''}</span></div>`).join(''));
       } catch { /* */ }
     };

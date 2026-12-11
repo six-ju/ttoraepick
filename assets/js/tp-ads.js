@@ -6,17 +6,6 @@
    - 애드핏 운영정책: 한 페이지 광고 4개 초과 금지 → 사이드 2개 + 본문 2개 (사이드가 없으면 본문 3개).
      홈은 app.js가 같은 페이지의 애드핏 광고 수(사이드 포함)를 세서 목록·상세 광고를 4개 안으로 맞춤
    - 같은 광고단위는 한 페이지에 한 번만. 광고가 없으면 자리를 접어서 빈 칸이 안 보이게 함 */
-// 애드센스 심사 동안만 true: 사이드 광고를 끄고 본문 광고를 1개로 줄임 (app.js 도 이 값을 봄). 승인되면 false 로
-window.TP_REVIEW = true;
-// 틀이 같은 자동 페이지(연령×분야 랭킹, 지난 주 보관함)는 검색에서 뺌. 봇이 HTML을 매일 다시 만들어 여기서 넣는다
-if (/^\/(best\/\d+-|trends\/archive\/|price\/\d)/.test(location.pathname)) {
-  const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex,follow'; document.head.appendChild(m);
-}
-// 홈 밖 페이지의 방문 기록(모든 공개 페이지에 있는 파일이라 여기서 불러옴)
-if (!document.getElementById('catViewport') && document.currentScript) {
-  const s = document.createElement('script'); s.src = new URL('fb-log.js', document.currentScript.src); document.head.appendChild(s);
-  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/fix.css', document.currentScript.src); document.head.appendChild(l);
-}
 (() => {
   'use strict';
   const U = window.TP_ADFIT;
@@ -60,7 +49,7 @@ if (!document.getElementById('catViewport') && document.currentScript) {
       r.style.top = top + 'px';
     });
   }
-  if (!window.TP_REVIEW && room() && used().size + 2 <= MAX) {
+  if (room() && used().size + 2 <= MAX) {
     const hd = document.querySelector('header, .topbar');
     if (hd) { const b = hd.getBoundingClientRect().bottom; if (b > 0 && b < 200) baseTop = Math.max(baseTop, Math.round(b) + 16); }
     const have = used(), side = units(U.side && U.side.pc).filter(u => !have.has(u.id)).slice(0, 2);
@@ -84,7 +73,7 @@ if (!document.getElementById('catViewport') && document.currentScript) {
 
   // ---------- 본문 중간: 트렌드·랭킹 페이지만 (홈 목록 광고는 app.js, 소개·문의·정책은 사이드만) ----------
   if (isHome || !/\/(trends|best)\/|\/ranking\.html/.test(location.pathname)) return;
-  const n = Math.min(window.TP_REVIEW ? 1 : rails.length ? 2 : 3, MAX - used().size);
+  const n = Math.min(rails.length ? 2 : 3, MAX - used().size);
   if (n <= 0) return;
   const spots = []; // {el, mode: 'replace' | 'before' | 'after'}
   document.querySelectorAll('ins.adsbygoogle').forEach(i => { const p = i.parentElement; if (p && p !== document.body) spots.push({ el: p, mode: 'replace' }); });

@@ -305,15 +305,16 @@
   function panelHead(slug, total) {
     const c = CATS.find(x => x.slug === slug);
     const ageLabel = state.age === 'all' ? '전체 연령' : META.ages.find(a => a.code === state.age)?.label;
-    return `<div class="panel-head"><h2>${c.icon} ${esc(c.name)}${total !== null ? `<small>${num(total)}개</small>` : ''}</h2><span class="src-note">${esc(ageLabel)} 기준 · 판매처 순위 + 또래픽 반응 점수 · <a href="${STATIC ? ROOT : '/'}ranking.html">순위 기준</a></span></div>`;
+    return `<div class="panel-head"><h2>${c.icon} ${esc(c.name)}${total !== null ? `<small>${num(total)}개</small>` : ''}</h2><span class="src-note">${esc(ageLabel)} 기준 · ${state.age === 'all' ? '판매처 순위 + 또래픽 반응 점수' : '이 연령에서 유독 인기인 상품 먼저'} · <a href="${STATIC ? ROOT : '/'}ranking.html">순위 기준</a></span></div>`;
   }
   const skeletons = n => Array.from({ length: n }, () => '<div class="skel"><div class="s-img"></div><div class="s-line"></div><div class="s-line w60"></div></div>').join('');
   const emptyHtml = () => `<div class="empty"><b>🔍</b>조건에 맞는 상품이 없어요.<br>검색어나 필터를 바꿔 보세요.${state.q || state.brand || state.source !== 'all' ? '<br><button class="more" data-reset>필터 초기화</button>' : ''}</div>`;
+  const RANK_BY = { coupang: '검색어', naver: '많이 본' }; // 연령 순위의 근거: 쿠팡은 상품이 아니라 검색어 순위
   function cardHtml(p, i, { rank = true } = {}) {
     const src = META.sources.find(s => s.code === p.source) || {};
-    const ranks = Object.entries(p.ages || {}).sort((a, b) => a[1] - b[1]);
+    const ranks = Object.entries(p.ages || {}).sort((a, b) => (b[0] === state.age) - (a[0] === state.age) || a[1] - b[1]);
     const showRank = rank && state.sort === 'popular' && !state.q;
-    const ageTags = ranks.slice(0, 3).map(([a, r]) => `<span class="age-tag ${a === state.age ? 'cur' : ''}">${a === '60' ? '60대+' : a + '대'} ${r}위</span>`).join('');
+    const ageTags = ranks.slice(0, 2).map(([a, r]) => `<span class="age-tag ${a === state.age ? 'cur' : ''}">${ageName(a)} ${RANK_BY[p.source] || ''} ${r}위</span>`).join('');
     return `<article class="card" data-id="${p.id}" style="--i:${i % 12}">
       <button class="card-hit" data-open="${p.id}" aria-label="${esc(p.title)} 상세 보기">
         <div class="thumb"><img src="${esc(p.image || PLACEHOLDER)}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer">
@@ -510,7 +511,7 @@
       + '<div class="d-body">'
       + '<div class="d-src"><span class="dot" style="background:' + src.color + '"></span>' + esc(src.name || p.source) + (p.brand ? ' · ' + esc(p.brand) : '') + (cat ? ' · ' + cat.icon + ' ' + esc(cat.name) : '') + (p.metric && METRIC[p.metric] ? ' · ' + METRIC[p.metric] + ' 상품' : '') + '</div>'
       + '<h2 class="d-title" id="dTitle">' + esc(p.title) + '</h2>'
-      + (ranks.length ? '<div class="d-ranks">' + ranks.map(([a, r]) => '<span class="d-rank ' + (a === state.age ? 'cur' : '') + '">' + ageName(a) + ' <b>' + r + '위</b></span>').join('') + '</div>' : '')
+      + (ranks.length ? '<div class="d-ranks">' + ranks.map(([a, r]) => '<span class="d-rank ' + (a === state.age ? 'cur' : '') + '">' + ageName(a) + ' ' + (RANK_BY[p.source] || '') + ' <b>' + r + '위</b></span>').join('') + '</div>' : '')
       + '<div class="d-price">' + (p.discountRate ? '<span class="disc">' + p.discountRate + '%</span>' : '') + '<strong>' + won(p.price) + '</strong>' + (p.originalPrice ? '<del>' + won(p.originalPrice) + '</del>' : '')
       + (offers.length > 1 && best.self ? '<span class="lowest">최저가</span>' : '')
       + '<span class="when">' + esc(META.site.priceNotice) + (p.updatedAt ? ' (수집 ' + esc(String(p.updatedAt).slice(0, 16)) + ')' : '') + '</span></div>'

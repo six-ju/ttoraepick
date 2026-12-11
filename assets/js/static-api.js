@@ -6,7 +6,12 @@
   const D = window.TP_DATA;
   // 연령별 조각 모드(2026-11-24, yStl): data/core.js(메타·키워드) + data/p_<연령>.json. D.shards 가 없으면 예전처럼 catalog.js 전체를 씀.
   const SH = D.shards || null;
-  const ALL = SH ? [] : D.products; // shaped + go(구매 링크)
+  // 쿠팡 연령 순위는 '연령별 인기 검색어로 검색된 상품'이라 엉뚱한 상품이 섞임(노스페이스패딩 → 일반 점퍼).
+  // 검색어 글자가 상품명·브랜드에 차례로 나오지 않으면 연령 순위만 지움(상품은 남김)
+  // shortcut: 글자 비교라 '립밤 → 립테라피' 같은 동의어도 순위가 빠짐. 수집 쪽에서 검증하게 되면 제거
+  const matchesKw = p => { const t = ((p.brand || '') + p.title).toLowerCase(); let i = -1; return [...p.keyword.toLowerCase().replace(/s/g, '')].every(c => (i = t.indexOf(c, i + 1)) >= 0); };
+  const dropBadAges = list => { for (const p of list) if (p.source === 'coupang' && p.keyword && !matchesKw(p)) p.ages = {}; return list; };
+  const ALL = SH ? [] : dropBadAges(D.products); // shaped + go(구매 링크)
   const byId = new Map(ALL.map(p => [p.id, p]));
   // 광고 차단 프로그램이 ads-partners.coupang.com 이미지를 막는 브라우저에서는 그 이미지를 쓰는 상품을 목록에서 뺀다
   // (안 빼면 'NO IMAGE' 카드가 순위에 섞여 보임). 공유 링크·찜(ids, 상세)은 그대로 찾을 수 있게 byId는 전체 유지.
@@ -34,7 +39,7 @@
     const url = new URL('p_' + k + '.json', BASE).href;
     let r = await origFetch(url); if (!r.ok) r = await origFetch(url, { cache: 'reload' });
     if (!r.ok) throw new Error('shard ' + k);
-    mergeShard(await r.json()); if (k === 'none') noneDone = true;
+    mergeShard(dropBadAges(await r.json())); if (k === 'none') noneDone = true;
   })().catch(e => { delete shardP[k]; throw e; }));
   const ensure = ks => Promise.all(ks.map(loadShard));
   const ensureAll = () => (SH ? ensure(Object.keys(SH)) : Promise.resolve());
@@ -42,6 +47,10 @@
   const PH_URL = new URL('price.json', BASE);
   let phP; const loadPH = () => (phP ||= origFetch(PH_URL.href).then(r => r.json()).catch(() => ({}))); // 가격 이력(data/price.json, 2026-11-19 분리)
   const minRank = p => { const v = Object.values(p.ages || {}); return v.length ? Math.min(...v) : null; };
+  // 그 연령에서 '유독' 높은 정도. 낮을수록 먼저. 순위 없는 연령은 순위권(30위) 밖으로 봄
+  const AGES = ['10', '20', '30', '40', '50', '60'];
+  const ageKey = (p, age) => 2 * p.ages[age] - AGES.filter(a => a !== age).reduce((s, a) => s + (p.ages[a] || 31), 0) / 5;
+  const SAME_KW = 5; // 같은 검색어로 잡힌 상품은 하나 나올 때마다 이만큼 뒤로
   const SORT = {
     popular: (a, b) => (b.pinned - a.pinned) || (b.score - a.score),
     score: (a, b) => b.score - a.score,
@@ -68,7 +77,12 @@
     else list = list.map(p => ({ ...p, ageRank: minRank(p) }));
     if (sort === 'popular') {
       // 쇼핑몰별 순위 교차 배치 (서버 ROW_NUMBER 로직과 동일)
-      const ar = p => ageOk ? (p.ageRank ?? 999) : 0;
+      const ar = p => ageOk ? p._ak : 0;
+      if (ageOk) {
+        list.forEach(p => { p._ak = p.ageRank ? ageKey(p, age) : 999; });
+        const seen = {};
+        list.filter(p => p.ageRank && p.keyword).sort((a, b) => a._ak - b._ak || b.score - a.score).forEach(p => { const n = seen[p.keyword] || 0; seen[p.keyword] = n + 1; p._ak += n * SAME_KW; });
+      }
       const groups = {};
       list.forEach(p => (groups[p.source] ||= []).push(p));
       Object.values(groups).forEach(g => g.sort((a, b) => (b.pinned - a.pinned) || ar(a) - ar(b) || b.score - a.score).forEach((p, i) => { p._sr = i; }));
@@ -86,7 +100,7 @@
       await ensure([age]); startProbe(); if (probeP) await probeP;
       const r = products(q), need = (+q.get('offset') || 0) + Math.min(+q.get('limit') || 24, 60);
       if (noneDone) return r;
-      if (r.total >= need) {
+      if (r.total >= need && r.items.every(p => p.ageRank)) { // 순위 없는 상품은 전체를 받아야 순서가 맞음
         setTimeout(() => ensureAll().catch(() => {}), 2500);
         const key = (cat && cat !== 'all' ? cat : '') + '|' + (src && src !== 'all' ? src : '');
         return { items: r.items, total: r.total + ((D.noneCnt || {})[key] || 0) - (blockedState ? (D.noneAd || {})[key] || 0 : 0) };

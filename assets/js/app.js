@@ -965,7 +965,7 @@
     if (!META.ages.some(a => a.code === state.age)) state.age = 'all';
     $('#sortSel').add(new Option('지금 최저가', 'low'), 1); // index.html 은 자동 생성이라 여기서 추가
     $('.hero-go')?.insertAdjacentHTML('beforeend', '<button type="button" id="openGift"><span aria-hidden="true">🎁</span>선물 찾기</button>');
-    $('.tb-grid a')?.insertAdjacentHTML('afterend', '<a href="guide/price-study.html"><b>쿠팡 할인, 기다리면 또 올까?</b><span>상품 1,365개의 가격을 6주 동안 기록해 분석했어요.</span></a>');
+    $('.tb-grid a')?.insertAdjacentHTML('afterend', '<a href="guide/price-study.html"><b>쿠팡 할인, 기다리면 또 올까?</b><span>상품 1,365개의 가격을 6주 동안 기록해 분석했어요.</span></a><a href="guide/discount-rate.html"><b>‘50% 할인’, 정말 반값일까?</b><span>할인율과 실제 가격 기록을 비교해 봤어요.</span></a>');
     $('#openGift')?.addEventListener('click', openGift);
     renderAges(); renderSources(); renderCats();
     enhanceSelect($('#searchCat'), { title: '카테고리 선택' });

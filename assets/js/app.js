@@ -531,6 +531,7 @@
       + '<div class="fact"><span>' + (p.keyword ? '연관 검색어' : '판매처 순위') + '</span><b>' + (p.keyword ? '#' + esc(p.keyword) : (p.sourceRank ? p.sourceRank + '위' : '-')) + '</b></div>'
       + '</div>'
       + '<div id="dSpark"></div>'
+      + '<div class="d-vote" id="dVote" hidden></div>'
       + ((p.badges || []).length ? '<div class="d-ranks">' + p.badges.map(b => '<span class="d-rank">' + esc(b) + '</span>').join('') + '</div>' : '')
       + '<div class="d-cta">'
       + '<a class="buy" href="' + esc(best ? best.href : buyHref(p)) + '" target="_blank" rel="sponsored noopener nofollow">' + esc(buyLabel) + (cheaperElsewhere ? ' · ' + won(best.price) : '') + ' <svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></a>'
@@ -589,12 +590,45 @@
       }).catch(() => {});
     }
   }
+  // 또래 투표. 보고 있는 연령 탭은 선물용일 수 있어 투표하는 사람의 나이대를 따로 묻는다
+  const VOTE_API = 'https://ttorae-track.ttorae.workers.dev/vote';
+  const myVotes = () => JSON.parse(localStorage.getItem('tp_votes') || '{}');
+  const votePct = r => r.n < 5 ? r.n + '명 중 ' + r.up + '명' : Math.round(r.up / r.n * 100) + '%';
+  function drawVote(id, rows) {
+    const box = $('#dVote');
+    if (!box || detailOpen !== id) return;
+    const mine = myVotes()[id], age = localStorage.getItem('tp_myage') || '';
+    const btn = (up, label) => '<button type="button" data-vote="' + up + '" aria-pressed="' + (mine === up) + '">' + label + '</button>';
+    box.hidden = false;
+    box.innerHTML = '<div class="v-head"><b>나라면 살까요?</b><select aria-label="내 나이대"><option value="">내 나이대</option>'
+      + ['10', '20', '30', '40', '50', '60'].map(a => '<option value="' + a + '"' + (a === age ? ' selected' : '') + '>' + ageName(a) + '</option>').join('') + '</select></div>'
+      + '<div class="v-btns">' + btn(1, '👍 살래요') + btn(0, '👎 안 살래요') + '</div>'
+      + '<p class="v-res" aria-live="polite">' + (rows.length ? '살래요 · ' + rows.map(r => '<span' + (r.age === age ? ' class="me"' : '') + '>' + ageName(r.age) + ' <b>' + votePct(r) + '</b></span>').join('') : '아직 투표가 없어요. 첫 번째로 골라 보세요!') + '</p>';
+    $('select', box).onchange = e => localStorage.setItem('tp_myage', e.target.value);
+    $$('[data-vote]', box).forEach(b => { b.onclick = () => sendVote(id, +b.dataset.vote); });
+  }
+  const voteRows = r => { if (!r.ok) throw new Error('투표 서버 응답 ' + r.status); return r.json(); };
+  // 서버가 응답하지 않으면 투표 칸을 숨긴 채 둔다
+  const loadVote = id => fetch(VOTE_API + '?id=' + id).then(voteRows).then(rows => drawVote(id, rows)).catch(() => {});
+  async function sendVote(id, up) {
+    const sel = $('#dVote select');
+    if (!sel.value) { toast('내 나이대를 먼저 골라 주세요'); sel.focus(); return; }
+    try {
+      const voter = localStorage.getItem('tp_voter') || crypto.randomUUID();
+      localStorage.setItem('tp_voter', voter);
+      const rows = await fetch(VOTE_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, age: sel.value, up: up === 1, voter }) }).then(voteRows);
+      localStorage.setItem('tp_votes', JSON.stringify({ ...myVotes(), [id]: up }));
+      drawVote(id, rows);
+      $('#dVote [data-vote="' + up + '"]')?.focus();
+    } catch { toast('투표하지 못했어요. 잠시 뒤 다시 눌러 주세요'); }
+  }
   function fillDetail(p) {
     const box = $('#detailScroll');
     box.innerHTML = detailHtml(p);
     bindImgs(box);
     $$('.tp-slot', box).forEach(renderAd);
     box.scrollTop = 0;
+    loadVote(p.id);
     const c = productCache.get(p.id);
     if (c && c.related) fillExtras(c); // 이미 받아온 데이터가 있으면 바로 채움
   }

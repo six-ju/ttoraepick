@@ -1,8 +1,9 @@
-// 또래픽 가격 추적 Worker. 배포: cd worker && npx wrangler deploy
+// 또래픽 가격 추적·상품 투표 Worker. 배포: cd worker && npx wrangler deploy
 import { DurableObject } from 'cloudflare:workers';
 import { parseLink, findItem, idsOf, kstDay, splitText, suggest } from './link.mjs';
 import { parsePage, robotsAllows, readProduct } from './page.mjs';
 import { addPoint, view } from './hist.mjs';
+import { readVote, readId } from './vote.mjs';
 
 const ORIGINS = ['https://ttorae.com', 'https://www.ttorae.com', 'http://localhost:4173'];
 const UA = 'ttoraepick-price-bot (+https://ttorae.com)';
@@ -34,6 +35,7 @@ export class Tracker extends DurableObject {
         this.sql.exec(`CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT, item_id TEXT, vendor_id TEXT,
             url TEXT, name TEXT, image TEXT, query TEXT, status TEXT DEFAULT 'on', reason TEXT, fails INTEGER DEFAULT 0,
             checked TEXT, added TEXT, UNIQUE (product_id, item_id, vendor_id))`);
+        this.sql.exec('CREATE TABLE IF NOT EXISTS votes (product INTEGER, voter TEXT, age TEXT, up INTEGER, PRIMARY KEY (product, voter)) WITHOUT ROWID');
         if (!this.rows("SELECT 1 FROM pragma_table_info('items') WHERE name = 'hist'").length) ctx.storage.transactionSync(() => this.migrate());
     }
 
@@ -54,6 +56,14 @@ export class Tracker extends DurableObject {
         const all = this.rows('SELECT * FROM items').map(view);
         const items = sort === 'low' ? all.filter((x) => x.price <= x.min && x.max > x.min) : all;
         return { total: all.length, items: items.sort(SORT[sort] || SORT.new).slice(0, 100) };
+    }
+
+    votes(id) { return this.rows('SELECT age, SUM(up) up, COUNT(*) n FROM votes WHERE product = ? GROUP BY age ORDER BY age', id); }
+
+    // 같은 사람이 다시 누르면 바꾼다. shortcut: 브라우저 저장소를 지우면 또 투표할 수 있음, 조작이 보이면 로그인 투표로 바꿀 것
+    vote({ id, voter, age, up }) {
+        this.sql.exec('INSERT INTO votes VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET age = excluded.age, up = excluded.up', id, voter, age, up);
+        return this.votes(id);
     }
 
     byIds(w) {
@@ -134,12 +144,21 @@ async function route(req, env) {
     const u = new URL(req.url);
     const key = `${req.method} ${u.pathname}`;
     if (key === 'GET /track/list') return [200, await tracker(env).list(u.searchParams.get('sort'))];
-    if (key !== 'POST /track/check') return [404, { error: 'not found' }];
+    if (key === 'GET /vote') {
+        const id = readId(u.searchParams.get('id'));
+        return id ? [200, await tracker(env).votes(id)] : [400, no('상품 번호가 잘못됐어요.')];
+    }
+    const isVote = key === 'POST /vote';
+    if (!isVote && key !== 'POST /track/check') return [404, { error: 'not found' }];
     if (!ORIGINS.includes(req.headers.get('Origin'))) return [403, no('또래픽에서만 쓸 수 있어요.')];
-    const { success } = await env.LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || '' });
+    const { success } = await (isVote ? env.VOTE_LIMIT : env.LIMIT).limit({ key: req.headers.get('CF-Connecting-IP') || '' });
     if (!success) return [429, no('너무 자주 요청했어요. 1분 뒤에 다시 시도해 주세요.')];
     let body;
     try { body = await req.json(); } catch { return [400, no('요청 형식이 잘못됐어요.')]; }
+    if (isVote) {
+        const v = readVote(body);
+        return v ? [200, await tracker(env).vote(v)] : [400, no('투표 내용이 잘못됐어요.')];
+    }
     return [200, await tracker(env).add(body?.url, body?.name)];
 }
 

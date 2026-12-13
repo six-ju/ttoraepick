@@ -59,7 +59,7 @@
     const { db, fl } = await fb();
     const qy = fl.query(fl.collection(db, 'events'), fl.where('ts', '>=', fl.Timestamp.fromMillis(sinceMs)), fl.orderBy('ts', 'desc'), fl.limit(30000));
     const snap = await fl.getDocs(qy);
-    const list = snap.docs.map(d => { const x = d.data(); return { ...x, ts: x.ts ? x.ts.toMillis() : Date.now() }; });
+    const list = snap.docs.map(d => { const x = d.data(); return { ...x, t: x.t === 'pageview' && /age-switch$/.test(x.ref || '') ? 'age' : x.t, ts: x.ts ? x.ts.toMillis() : Date.now() }; }); // 홈에서 연령만 바꾼 것은 방문이 아님
     evCache = { since: sinceMs, list };
     return list;
   }
@@ -110,11 +110,12 @@
     const days = Math.min(Math.max(+q.get('days') || 30, 1), 365), now = Date.now(), from = now - days * 864e5, prevFrom = from - days * 864e5;
     const all = await events(prevFrom), cur = all.filter(e => e.ts >= from), prev = all.filter(e => e.ts < from);
     const revenue = await col('revenue');
+    const day0 = Date.parse(ymd(new Date()) + 'T00:00:00+09:00');
     const fromD = ymd(new Date(from)), prevD = ymd(new Date(prevFrom));
-    const daily = Object.entries(groupBy(cur, e => ymd(new Date(e.ts)))).map(([d, l]) => ({ d, pageviews: cnt(l, e => e.t === 'pageview'), views: cnt(l, e => e.t === 'view'), clicks: cnt(l, e => e.t === 'click'), wishes: cnt(l, e => e.t === 'wish'), searches: cnt(l, e => e.t === 'search') })).sort((a, b) => a.d < b.d ? -1 : 1);
+    const daily = Object.entries(groupBy(cur, e => ymd(new Date(e.ts)))).map(([d, l]) => ({ d, visitors: uniq(l, e => e.t === 'pageview'), pageviews: cnt(l, e => e.t === 'pageview'), views: cnt(l, e => e.t === 'view'), clicks: cnt(l, e => e.t === 'click'), wishes: cnt(l, e => e.t === 'wish'), searches: cnt(l, e => e.t === 'search') })).sort((a, b) => a.d < b.d ? -1 : 1);
     const clicks = cur.filter(e => e.t === 'click'), views = cur.filter(e => e.t === 'view');
     const bySource = Object.entries(groupBy(clicks, e => e.s || 'etc')).map(([k, l]) => ({ k, name: SRC[k]?.name || k, color: SRC[k]?.color || '#999', clicks: l.length })).sort((a, b) => b.clicks - a.clicks);
-    const byAge = Object.entries(groupBy(cur, e => e.a || 'all')).map(([k, l]) => ({ k, clicks: cnt(l, e => e.t === 'click'), views: cnt(l, e => e.t === 'view'), pageviews: cnt(l, e => e.t === 'pageview') })).sort((a, b) => a.k < b.k ? -1 : 1);
+    const byAge = Object.entries(groupBy(cur, e => e.a || 'all')).map(([k, l]) => ({ k, clicks: cnt(l, e => e.t === 'click'), views: cnt(l, e => e.t === 'view'), pageviews: cnt(l, e => e.t === 'pageview' || e.t === 'age') })).sort((a, b) => a.k < b.k ? -1 : 1);
     const byCategory = Object.entries(groupBy(cur.filter(e => e.c), e => e.c)).map(([k, l]) => ({ k, name: CAT[k]?.name || k, icon: CAT[k]?.icon || '', clicks: cnt(l, e => e.t === 'click'), views: cnt(l, e => e.t === 'view') })).sort((a, b) => b.clicks - a.clicks);
     const byDevice = Object.entries(groupBy(cur, e => e.d || 'etc')).map(([k, l]) => ({ k, sessions: new Set(l.map(e => e.sid)).size, clicks: cnt(l, e => e.t === 'click') }));
     const heatM = {}; cur.filter(e => e.t === 'click' || e.t === 'view').forEach(e => { const t = kst(new Date(e.ts)); const k = t.getUTCDay() + '_' + t.getUTCHours(); heatM[k] = (heatM[k] || 0) + 1; });
@@ -128,6 +129,8 @@
     const tasks = await tasksList();
     const prio = { urgent: 0, high: 1, normal: 2, low: 3 };
     return {
+      // 오늘(한국 시간 0시부터)과, 어제 같은 시각까지
+      today: kpi(all.filter(e => e.ts >= day0)), yesterday: kpi(all.filter(e => e.ts >= day0 - 864e5 && e.ts < now - 864e5)), yesterdayAll: kpi(all.filter(e => e.ts >= day0 - 864e5 && e.ts < day0)),
       range: { days, from: new Date(from).toISOString() },
       cur: { ...kpi(cur), ...revSum(revenue.filter(r => r.date >= fromD)) }, prev: { ...kpi(prev), ...revSum(revenue.filter(r => r.date >= prevD && r.date < fromD)) },
       daily, revDaily: revenue.filter(r => r.date >= fromD).map(r => ({ d: r.date, channel: r.channel, commission: +r.commission || 0, orders: +r.orders || 0, gmv: +r.gmv || 0, clicks: +r.clicks || 0 })),

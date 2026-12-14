@@ -51,6 +51,14 @@
     else fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
   };
   setInterval(flush, 4000);
+  // '또래가 실제로 누른 상품' 집계용: 상품 번호와 보고 있던 연령만 보냄 (2026-12-15). 관리자·자동화 브라우저는 빼기
+  const sendClick = id => {
+    try {
+      if (navigator.webdriver || localStorage.getItem('tp_owner') === '1' || !/ttorae\.com$/.test(location.hostname)) return;
+      const body = JSON.stringify({ id: +id, age: state.age === 'all' ? 'all' : state.age });
+      if (!(navigator.sendBeacon && navigator.sendBeacon('https://ttorae-track.ttorae.workers.dev/click', body))) fetch('https://ttorae-track.ttorae.workers.dev/click', { method: 'POST', body, keepalive: true, mode: 'no-cors' });
+    } catch { /* 무시 */ }
+  };
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
   const api = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -564,12 +572,19 @@
     const t = v.level === 'low' ? '✓ 기록한 가격 중 지금이 가장 싸요 <small>최고가보다 ' + v.pct + '%↓</small>' : v.level === 'high' ? '평소보다 ' + v.pct + '% 비싸요 <small>급하지 않으면 기다려 보세요</small>' : '평소와 비슷한 가격이에요';
     return '<div class="cmp verdict ' + v.level + '">' + t + '</div>';
   }
+  // 가격 기록 요약 (2026-12-15). 구독 기능이지만 지금은 무료 공개(plan.open)
+  const md = d => (d ? +d.slice(5, 7) + '/' + +d.slice(8, 10) : '');
+  function statsHtml(s) {
+    if (!s) return '';
+    return '<div class="pstats"><span>최저 <b>' + won(s.min) + '</b>' + (s.minAt ? ' <small>' + md(s.minAt) + '</small>' : '') + '</span><span>평균 <b>' + won(s.avg) + '</b></span><span>최고 <b>' + won(s.max) + '</b></span>'
+      + '<small class="pmeta">' + md(s.first) + '부터 ' + s.n + '번 기록' + (s.open ? ' · 긴 가격 기록 무료 공개 중' : '') + '</small></div>';
+  }
   let guideLinksP;
   const guideLinks = () => guideLinksP || (guideLinksP = fetch('guide/links.json').then(r => (r.ok ? r.json() : [])).catch(() => []));
   function fillExtras(p) {
     const sheet = $('#detailSheet');
     const ph = (p.priceHistory || []).filter(x => x.price);
-    if ($('#dSpark', sheet)) $('#dSpark', sheet).innerHTML = verdictHtml(p.verdict) + (ph.length >= 2 ? sparkline(ph) : '');
+    if ($('#dSpark', sheet)) $('#dSpark', sheet).innerHTML = verdictHtml(p.verdict) + (ph.length >= 2 ? sparkline(ph) : '') + statsHtml(p.priceStats);
     if ($('#dOffers', sheet) && p.offers) $('#dOffers', sheet).innerHTML = offersHtml(p, offersOf(p));
     const rel = $('#dRel', sheet);
     if (rel && (p.related || []).length && !rel.dataset.done) {
@@ -716,7 +731,7 @@
       copyText(url).then(ok => toast(ok ? '상품 링크를 복사했어요 · 붙여넣기 하면 이 상품이 바로 열려요' : url));
     }
     const out = e.target.closest('.buy, .offer');
-    if (out) { if (STATIC && detailOpen) { const p = baseOf(detailOpen); track('click', { productId: detailOpen, source: out.classList.contains('offer') ? (out.dataset.src || p?.source) : p?.source, category: p?.category, slot: out.classList.contains('offer') ? 'offer' : 'detail' }); } flush(); }
+    if (out) { if (STATIC && detailOpen) { const p = baseOf(detailOpen); track('click', { productId: detailOpen, source: out.classList.contains('offer') ? (out.dataset.src || p?.source) : p?.source, category: p?.category, slot: out.classList.contains('offer') ? 'offer' : 'detail' }); sendClick(detailOpen); } flush(); }
   });
   // 모바일: 시트를 아래로 끌어서 닫기
   (() => {

@@ -45,7 +45,14 @@
   const ensureAll = () => (SH ? ensure(Object.keys(SH)) : Promise.resolve());
   startProbe();
   const PH_URL = new URL('price.json', BASE);
-  let phP; const loadPH = () => (phP ||= origFetch(PH_URL.href).then(r => r.json()).catch(() => ({}))); // 가격 이력(data/price.json, 2026-11-19 분리)
+  // 가격 이력: 무료 data/price.json(최근 30회) + 긴 기록 data/price-long.json(최근 120회, 2026-12-15 구독 준비)
+  //  긴 기록은 plan.open(지금은 모두 무료)이거나 구독 확인 함수 window.TP_ENTITLED('price_long') 가 true 일 때만 받음
+  const PL_URL = new URL('price-long.json', BASE);
+  const PLAN = (D.meta && D.meta.plan) || { open: true, features: [] };
+  const entitled = f => PLAN.open || !!(window.TP_ENTITLED && window.TP_ENTITLED(f));
+  const getJson = u => origFetch(u).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+  let phP; const loadPH = () => (phP ||= Promise.all([getJson(PH_URL.href), entitled('price_long') ? getJson(PL_URL.href) : {}]).then(([a, b]) => { for (const id in b) if (a[id]) a[id] = b[id].concat(a[id]); return a; }));
+  const statsOf = h => { const v = pricesOf(h); if (v.length < 2) return null; const lo = Math.min(...v); return { n: v.length, first: h[0].at, min: lo, minAt: (h.filter(x => x.price === lo).pop() || {}).at, max: Math.max(...v), avg: Math.round(v.reduce((s, x) => s + x, 0) / v.length), open: PLAN.open }; };
   const minRank = p => { const v = Object.values(p.ages || {}); return v.length ? Math.min(...v) : null; };
   // 그 연령에서 '유독' 높은 정도. 낮을수록 먼저. 순위 없는 연령은 순위권(30위) 밖으로 봄
   const AGES = ['10', '20', '30', '40', '50', '60'];
@@ -142,7 +149,7 @@
     if (!p) return null;
     const related = P.filter(x => x.category === p.category && x.id !== p.id).sort((a, b) => ((b.brand === p.brand) - (a.brand === p.brand)) || b.score - a.score).slice(0, 8);
     const priceHistory = ph[id] || p.priceHistory || [];
-    return { ...p, priceHistory, verdict: verdict(p, priceHistory), related };
+    return { ...p, priceHistory, verdict: verdict(p, priceHistory), priceStats: entitled('price_stats') ? statsOf(priceHistory) : null, related };
   }
   function brands(q) {
     const cat = q.get('category'), src = q.get('source'), m = new Map();

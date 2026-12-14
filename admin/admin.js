@@ -104,6 +104,45 @@
       const d = values.map((v, i) => `${i ? 'L' : 'M'}${(i / Math.max(1, values.length - 1) * W).toFixed(1)} ${(H - 2 - v / mx * (H - 4)).toFixed(1)}`).join(' ');
       return `<svg class="spk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/></svg>`;
     },
+    // 생키(흐름) 다이어그램: 단계마다 어디로 가고 어디서 빠지는지 굵기로 보여줌 (2026-12-15, 퍼널 막대 대체)
+    // nodes: [{ id, label, col, color }], links: [{ from, to, value, color? }]. 노드 크기 = 들어오는 값과 나가는 값 중 큰 쪽
+    sankey(el, nodes, links, { h = 260, fmt = num } = {}) {
+      const W = el.clientWidth || 700, NW = 12, GAP = 14, LW = Math.min(110, W * .2);
+      const val = n => Math.max(links.filter(l => l.to === n.id).reduce((s, l) => s + l.value, 0), links.filter(l => l.from === n.id).reduce((s, l) => s + l.value, 0));
+      const cols = [...new Set(nodes.map(n => n.col))].sort((a, b) => a - b);
+      const tot = c => nodes.filter(n => n.col === c).reduce((s, n) => s + val(n), 0);
+      const k = Math.min(...cols.map(c => (h - (GAP + 30) * (nodes.filter(n => n.col === c).length - 1)) / Math.max(1, tot(c))));
+      const cx = c => cols.length < 2 ? 0 : cols.indexOf(c) / (cols.length - 1) * (W - NW - LW);
+      const P = {};
+      cols.forEach(c => { let y = 0; nodes.filter(n => n.col === c).forEach(n => { P[n.id] = { x: cx(c), y, h: Math.max(2, val(n) * k), o: 0, i: 0, n }; y += Math.max(P[n.id].h, 30) + GAP; }); }); // 작은 노드도 이름 두 줄이 겹치지 않게 최소 30px 자리
+      const band = links.filter(l => l.value > 0).map(l => {
+        const a = P[l.from], b = P[l.to], t = Math.max(1, l.value * k), y0 = a.y + a.o + t / 2, y1 = b.y + b.i + t / 2, x0 = a.x + NW, x1 = b.x, m = (x0 + x1) / 2;
+        a.o += t; b.i += t;
+        return `<path d="M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}" fill="none" stroke="${l.color || a.n.color}" stroke-opacity=".28" stroke-width="${t}"><title>${esc(a.n.label)} → ${esc(b.n.label)}: ${fmt(l.value)}</title></path>`;
+      }).join('');
+      const box = Object.values(P).map(p => { const tx = p.x + NW + 8;
+        return `<rect x="${p.x}" y="${p.y}" width="${NW}" height="${p.h}" rx="3" fill="${p.n.color}"/><text x="${tx}" y="${p.y + p.h / 2 - 2}" style="font-size:12.5px;font-weight:700;fill:var(--ink)">${esc(p.n.label)}</text><text x="${tx}" y="${p.y + p.h / 2 + 13}" style="font-size:12px;fill:var(--ink3)">${fmt(val(p.n))}</text>`; }).join('');
+      const H = Math.max(h, ...Object.values(P).map(p => p.y + Math.max(p.h, 30)));
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H + 4}" style="width:100%;height:${H + 4}px;overflow:visible">${band}${box}</svg>`;
+    },
+    // 2×2 매트릭스: x = 노출(조회 수), y = 전환(이동률). 기준선은 x 중앙값, y 전체 평균 → 네 칸에 이름을 붙여 할 일을 바로 보이게 (2026-12-15)
+    matrix(el, items, { h = 300, xName = '조회 수', yName = '이동률', q = ['숨은 보석: 노출 늘리기', '효자: 지금처럼', '정리 후보', '구경만: 가격·상품 점검'] } = {}) {
+      const it = items.filter(i => i.x > 0);
+      if (!it.length) { el.innerHTML = '<div class="empty">데이터 없음</div>'; return; }
+      const W = el.clientWidth || 600, H = h, p = 30, xs = it.map(i => i.x).sort((a, b) => a - b), xm = xs[xs.length >> 1];
+      const ym = it.reduce((s, i) => s + i.y * i.x, 0) / Math.max(1, it.reduce((s, i) => s + i.x, 0));
+      const lx = v => Math.log10(v + 1), mxX = lx(Math.max(...xs)) || 1, mxY = Math.max(ym * 2, ...it.map(i => i.y)) || 1;
+      const X = v => p + 12 + lx(v) / mxX * (W - p * 2 - 84), Y = v => H - p - 10 - v / (mxY * 1.12) * (H - p * 2 - 20); // 오른쪽에 이름 자리 남김
+      const qx = X(xm), qy = Y(ym), lab = (t, x, y, a) => `<text x="${x}" y="${y}" text-anchor="${a}" style="font-size:11.5px;font-weight:700;fill:var(--ink3);opacity:.75">${esc(t)}</text>`;
+      const dots = it.map(i => { const x = X(i.x), y = Y(i.y), good = i.x >= xm, hi = i.y >= ym, c = hi ? (good ? 'var(--ok,#12b886)' : 'var(--brand)') : (good ? '#f59f00' : 'var(--ink3)');
+        return `<g><circle cx="${x}" cy="${y}" r="7" fill="${c}" fill-opacity=".85"><title>${esc(i.label)}: ${xName} ${num(i.x)} · ${yName} ${(i.y * 100).toFixed(1)}%</title></circle><text x="${x + 10}" y="${y + 4}" style="font-size:12px;fill:var(--ink)">${esc(i.label)}</text></g>`; }).join('');
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;overflow:visible">
+        <rect x="${p}" y="${p}" width="${W - p * 2}" height="${H - p * 2}" fill="none" stroke="var(--line)"/>
+        <line x1="${qx}" x2="${qx}" y1="${p}" y2="${H - p}" stroke="var(--line)" stroke-dasharray="4 4"/><line x1="${p}" x2="${W - p}" y1="${qy}" y2="${qy}" stroke="var(--line)" stroke-dasharray="4 4"/>
+        ${lab(q[0], p, p - 8, 'start')}${lab(q[1], W - p, p - 8, 'end')}${lab(q[2], p, H - p + 18, 'start')}${lab(q[3], W - p, H - p + 18, 'end')}
+        ${dots}
+        </svg><p class="muted" style="font-size:12px;margin:6px 0 0">→ ${esc(xName)}(로그 눈금, 세로 점선 = 중앙값 ${num(xm)}) · ↑ ${esc(yName)}(가로 점선 = 평균 ${(ym * 100).toFixed(1)}%) · 점에 마우스를 올리면 수치</p>`;
+    },
   };
   document.head.insertAdjacentHTML('beforeend', '<style>@keyframes dash{to{stroke-dashoffset:0}}@keyframes barUp{from{transform:scaleY(0)}}@keyframes spin{from{transform:rotate(-40deg);opacity:0}}</style>');
   const fillDays = (rows, key = 'd') => { const out = []; const map = new Map(rows.map(r => [r[key], r])); for (let i = S.days - 1; i >= 0; i--) { const d = new Date(Date.now() + 9 * 3600e3 - i * 864e5).toISOString().slice(0, 10); out.push(map.get(d) || { [key]: d }); } return out; };
@@ -280,8 +319,11 @@
       <div class="grid g3">
         <div class="card"><h3>🎂 연령별 조회 / 이동</h3><div id="cAge"></div></div>
         <div class="card"><h3>🗂️ 카테고리별 구매 이동</h3><div id="cCat"></div></div>
-        <div class="card"><h3>🔻 전환 퍼널 <span class="sub">세션 기준</span></h3><div class="funnel" id="cFunnel"></div>
-          <h3 style="margin-top:20px">📱 기기</h3><div id="cDev"></div></div>
+        <div class="card"><h3>📱 기기</h3><div id="cDev"></div></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>🌊 방문 흐름 <span class="sub">세션 기준 · 굵기 = 사람 수</span></h3><div id="cFlow"></div><p class="muted" id="cFlowNote" style="font-size:12px;margin:8px 0 0"></p></div>
+        <div class="card"><h3>🧭 카테고리 2×2 <span class="sub">조회 많을수록 → · 이동률 높을수록 ↑</span></h3><div id="cMatrix"></div></div>
       </div>
       <div class="grid g21">
         <div class="card"><h3>🏆 TOP 상품 <span class="sub">구매 이동순</span></h3><div class="tbl-wrap"><table><thead><tr><th></th><th>상품</th><th>쇼핑몰</th><th class="num">조회</th><th class="num">이동</th><th class="num">CTR</th><th class="num">찜</th></tr></thead><tbody>
@@ -310,7 +352,22 @@
     $('#cAge').insertAdjacentHTML('beforeend', `<p class="muted" style="font-size:12px;margin:10px 0 0">이동률: ${d.byAge.filter(x => x.k !== 'all').map(x => `${AGE[x.k]} ${pct(x.clicks, x.views)}`).join(' · ')}</p>`);
     chart.hbars($('#cCat'), d.byCategory.map(x => ({ label: x.name || x.k, value: x.clicks })));
     const f = d.funnel;
-    $('#cFunnel').innerHTML = [['방문', f.s1], ['상품 조회', f.s2], ['구매 이동', f.s3]].map(([l, n], i, a) => `<div class="st"><div class="lab"><span>${l}</span><span>${num(n)}${i ? ` · ${pct(n, a[i - 1][1])}` : ''}</span></div><div class="bar" style="width:${Math.max(18, n / Math.max(1, f.s1) * 100)}%">${pct(n, f.s1)}</div></div>`).join('');
+    // 생키: 방문 → 상품 조회 / 바로 나감 → 구매 이동 / 조회만 → 쇼핑몰. 쇼핑몰 몫은 이동 건수 비율로 나눔
+    const s1 = f.s1 || 0, s2 = Math.min(f.s2 || 0, s1), s3 = Math.min(f.s3 || 0, s2), srcTot = d.bySource.reduce((s, x) => s + x.clicks, 0) || 1;
+    const srcTop = d.bySource.slice(0, 4), srcEtc = d.bySource.slice(4).reduce((s, x) => s + x.clicks, 0);
+    const shops = [...srcTop.map(x => ({ id: 'm_' + x.k, label: x.name || x.k, color: x.color || '#999', v: x.clicks })), ...(srcEtc ? [{ id: 'm_etc', label: '기타', color: '#999', v: srcEtc }] : [])];
+    chart.sankey($('#cFlow'), [
+      { id: 'v', label: '방문', col: 0, color: '#14b8a6' },
+      { id: 'p', label: '상품 조회', col: 1, color: '#3b82f6' }, { id: 'x1', label: '바로 나감', col: 1, color: '#c4c8d4' },
+      { id: 'c', label: '구매 이동', col: 2, color: '#ff4a5c' }, { id: 'x2', label: '조회만', col: 2, color: '#c4c8d4' },
+      ...shops.map(m => ({ ...m, col: 3 })),
+    ], [
+      { from: 'v', to: 'p', value: s2 }, { from: 'v', to: 'x1', value: s1 - s2 },
+      { from: 'p', to: 'c', value: s3 }, { from: 'p', to: 'x2', value: s2 - s3 },
+      ...shops.map(m => ({ from: 'c', to: m.id, value: Math.round(s3 * m.v / srcTot), color: m.color })),
+    ]);
+    $('#cFlowNote').textContent = `방문 ${num(s1)} → 상품 조회 ${pct(s2, s1)} → 구매 이동 ${pct(s3, s2)} (방문 대비 ${pct(s3, s1)}). 쇼핑몰 몫은 이동 건수 비율로 나눈 값이에요.`;
+    chart.matrix($('#cMatrix'), d.byCategory.map(x => ({ label: x.name || x.k, x: x.views || 0, y: x.views ? x.clicks / x.views : 0 })));
     chart.donut($('#cDev'), d.byDevice.map(x => ({ label: { mobile: '모바일', desktop: 'PC', tablet: '태블릿' }[x.k] || x.k || '기타', value: x.sessions, color: { mobile: '#ff4a5c', desktop: '#3b82f6', tablet: '#f59e0b' }[x.k] || '#999' })), { size: 120 });
     chart.heat($('#cHeat'), d.heat);
     $$('[data-pid]', v).forEach(tr => tr.onclick = () => openProduct(+tr.dataset.pid));

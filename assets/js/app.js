@@ -598,7 +598,7 @@
       const ag = state.age !== 'all' ? state.age : Object.keys(p.ages || {}).sort((a, b) => a - b)[0];
       const lk = (h, t) => '<a class="kw-chip" href="' + h + '">' + t + '</a>';
       nx.innerHTML = '<h4>' + (ag ? ageName(ag) + ' ' : '') + '더 둘러보기</h4><div class="chips">'
-        + (ag ? lk('/best/' + ag + '.html', ageName(ag) + ' 인기 순위') + lk('/trends/' + ag + '.html', ageName(ag) + ' 트렌드 리포트') : lk('/best/index.html', '연령별 인기 순위') + lk('/trends/index.html', '트렌드 리포트'))
+        + (ag ? lk('/best/' + ag + '.html', ageName(ag) + ' 인기 순위') + lk('/trends/index.html#a' + ag, ageName(ag) + ' 검색 트렌드') : lk('/best/index.html', '연령별 인기 순위') + lk('/trends/index.html', '트렌드 리포트'))
         + lk('/price/index.html', '이번 주 가격 리포트') + lk('/guide/index.html', '쇼핑 가이드') + '</div><div class="chips" id="dKw" style="margin-top:10px"></div>';
       guideLinks().then(gs => { // 상품 이름에 가이드 키워드가 있으면 관련 글을 맨 앞에 (2026-12-09)
         const g = gs.find(x => (!x.c || x.c.includes(p.category)) && x.k.some(k => (p.title || '').includes(k)));

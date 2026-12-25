@@ -8,14 +8,9 @@
    - 같은 광고단위는 한 페이지에 한 번만. 광고가 없으면 자리를 접어서 빈 칸이 안 보이게 함 */
 // 애드센스 심사 동안만 true: 사이드 광고를 끄고 본문 광고를 1개로 줄임 (app.js 도 이 값을 봄). 승인되면 false 로
 window.TP_REVIEW = true;
-// 틀이 같은 자동 페이지(연령×분야 랭킹, 지난 주 보관함)는 검색에서 뺌. 봇이 HTML을 매일 다시 만들어 여기서 넣는다
-if (/^\/(best\/\d+-|trends\/archive\/|price\/\d)/.test(location.pathname)) {
-  const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex,follow'; document.head.appendChild(m);
-}
 // 홈 밖 페이지의 방문 기록(모든 공개 페이지에 있는 파일이라 여기서 불러옴)
 if (!document.getElementById('catViewport') && document.currentScript) {
   const s = document.createElement('script'); s.src = new URL('fb-log.js', document.currentScript.src); document.head.appendChild(s);
-  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/fix.css', document.currentScript.src); document.head.appendChild(l);
 }
 (() => {
   'use strict';

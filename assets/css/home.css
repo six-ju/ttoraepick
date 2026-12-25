@@ -1,0 +1,33 @@
+/* 홈 첫 화면과 색 (2026-12-25). app.css 다음에 불러와서 다른 페이지(site.css)와 같은 흰 종이·검은 글씨·빨간 점으로 맞춘다 */
+:root { --brand: #e5312b; --brand2: #e5312b; --grad: #e5312b; }
+:root[data-theme="light"], :root:not([data-theme]) { --bg: #fff; --ink: #16181d; --ink2: #4b505b; --ink3: #737985; --line: #e2e4e9; --chip: #f4f5f7; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { --bg: #0b0d12; --ink: #f2f4fa; --ink2: #b4bacb; --ink3: #8c93a6; --line: #232838; --chip: #1d2230; } }
+.home-nav { border-bottom: 1px solid var(--line); background: var(--bg2); }
+.home-nav div { max-width: 1280px; margin: 0 auto; padding: 0 20px; display: flex; gap: 24px; overflow-x: auto; scrollbar-width: none; }
+.home-nav a { flex: none; padding: 12px 0; font-size: 15px; font-weight: 600; color: var(--ink2); } .home-nav a:hover { color: var(--ink); }
+
+.intro { max-width: 1280px; margin: 0 auto; padding: 48px 20px 28px; word-break: keep-all; }
+.intro-top { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
+.intro h1 { margin: 0 0 18px; font-size: clamp(30px, 4.4vw, 50px); line-height: 1.22; letter-spacing: -.05em; font-weight: 800; text-wrap: balance; }
+.intro p { margin: 0 0 14px; font-size: 17px; line-height: 1.75; color: var(--ink2); max-width: 34em; }
+.intro-go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px !important; }
+.intro-go a { padding: 13px 20px; border-radius: 6px; font-size: 16px; font-weight: 700; border: 1px solid var(--ink); color: var(--ink); } .intro-go a:first-child { background: var(--ink); color: var(--bg); }
+.intro-now { display: block; } .intro-now small { display: block; font-size: 15px; line-height: 1.5; color: var(--ink2); margin-bottom: 12px; }
+.intro-now b { display: block; margin-top: 10px; font-size: 40px; line-height: 1.2; letter-spacing: -.05em; font-variant-numeric: tabular-nums; } .intro-now span { font-size: 15px; color: var(--ink2); }
+.intro .pline { display: block; width: 100%; height: auto; } .intro .pline path { stroke: var(--ink); stroke-width: 5; } .intro .pline circle { fill: var(--brand); stroke: none; }
+.intro h2 { margin: 56px 0 14px; font-size: 26px; letter-spacing: -.04em; }
+.intro .posts { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; }
+.intro .posts li { border-bottom: 1px solid var(--line); } .intro .posts a { display: grid; grid-template-columns: 104px 1fr; gap: 18px; padding: 20px 0; align-items: baseline; }
+.intro .posts .num { font-size: 28px; font-weight: 800; letter-spacing: -.05em; line-height: 1.15; } .intro .posts b { display: block; font-size: 18px; line-height: 1.45; letter-spacing: -.03em; } .intro .posts a:hover b { text-decoration: underline; }
+.intro .posts div span { display: block; margin-top: 4px; font-size: 15px; line-height: 1.6; color: var(--ink2); }
+.hero { text-align: left; max-width: 1280px; margin-inline: auto; padding: 44px 20px 8px; } .hero-title { font-size: clamp(26px, 3.4vw, 36px) !important; }
+.hero .kw { margin-left: 0; }
+.age-word { background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--brand) !important; }
+@media (max-width: 860px) {
+  .home-nav div { gap: 20px; padding: 0 16px; } .home-nav a { padding: 10px 0; }
+  .intro { padding: 28px 18px 12px; } .intro-top { grid-template-columns: 1fr; gap: 30px; } .intro p { font-size: 16px; }
+  .intro h2 { margin-top: 40px; font-size: 22px; } .intro .posts { grid-template-columns: 1fr; } .intro .posts a { grid-template-columns: 82px 1fr; gap: 12px; padding: 16px 0; } .intro .posts .num { font-size: 22px; } .intro .posts b { font-size: 17px; } .intro .posts div span { display: none; }
+  .intro .posts li:nth-child(n+5) { display: none; }
+  .hero { padding: 32px 18px 4px; }
+}
+@media (prefers-reduced-motion: no-preference) { .intro .pline path { stroke-dasharray: 1600; animation: draw 1.4s ease-out both; } .intro .pline circle { animation: dot .3s 1.2s ease-out both; } @keyframes draw { from { stroke-dashoffset: 1600; } } @keyframes dot { from { opacity: 0; } } }

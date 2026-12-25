@@ -51,7 +51,13 @@
   const PLAN = (D.meta && D.meta.plan) || { open: true, features: [] };
   const entitled = f => PLAN.open || !!(window.TP_ENTITLED && window.TP_ENTITLED(f));
   const getJson = u => origFetch(u).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
-  let phP; const loadPH = () => (phP ||= Promise.all([getJson(PH_URL.href), entitled('price_long') ? getJson(PL_URL.href) : {}]).then(([a, b]) => { for (const id in b) if (a[id]) a[id] = b[id].concat(a[id]); return a; }));
+  let phP; const loadPH = () => (phP ||= Promise.all([getJson(PH_URL.href), loadPL()]).then(([a, b]) => { for (const id in b) if (a[id]) a[id] = b[id].concat(a[id]); return a; }));
+  // 상품 하나의 가격 기록: 작은 조각(data/h/<번호 % 64>.json). 긴 기록이 유료로 바뀌면(plan.open=false) 구독자만 따로 받아 이어 붙임. 상품에 손이 닿을 때 미리 받음
+  const hP = {}; let plP;
+  const loadH = id => (hP[id % 64] ||= getJson(new URL('h/' + (id % 64) + '.json', BASE).href));
+  const loadPL = () => (plP ||= entitled('price_long') ? getJson(PL_URL.href) : Promise.resolve({}));
+  const historyOf = id => Promise.all([loadH(id), PLAN.open ? {} : loadPL()]).then(([a, b]) => (a[id] ? (b[id] || []).concat(a[id]) : []));
+  window.TP_WARM = id => { historyOf(id); };
   const statsOf = h => { const v = pricesOf(h); if (v.length < 2) return null; const lo = Math.min(...v); return { n: v.length, first: h[0].at, min: lo, minAt: (h.filter(x => x.price === lo).pop() || {}).at, max: Math.max(...v), avg: Math.round(v.reduce((s, x) => s + x, 0) / v.length), open: PLAN.open }; };
   const minRank = p => { const v = Object.values(p.ages || {}); return v.length ? Math.min(...v) : null; };
   // 그 연령에서 '유독' 높은 정도. 낮을수록 먼저. 순위 없는 연령은 순위권(30위) 밖으로 봄
@@ -181,7 +187,8 @@
     if (path === '/api/meta') return ok(D.meta);
     if (path === '/api/products') return productsX(q).then(ok);
     if (path === '/api/products/link') return ensureAll().then(() => ok({ id: findLink(q.get('u') || '') }));
-    const m = path.match(/^\/api\/products\/(\d+)$/); if (m) return Promise.all([ensureAll(), loadPH()]).then(([, ph]) => ok(detail(+m[1], ph)));
+    const m = path.match(/^\/api\/products\/(\d+)$/); if (m) return Promise.all([ensureAll(), historyOf(+m[1])]).then(([, h]) => ok(detail(+m[1], { [m[1]]: h })));
+    const hm = path.match(/^\/api\/history\/(\d+)$/); if (hm) return historyOf(+hm[1]).then(h => { const p = byId.get(+hm[1]); return ok(p ? { priceHistory: h, verdict: verdict(p, h), priceStats: entitled('price_stats') ? statsOf(h) : null } : null); });
     if (path === '/api/brands') return ensureAll().then(() => ok(brands(q)));
     if (path === '/api/sources' && SH) { const c = q.get('category'); const k = c && c !== 'all' ? c : '', ad = blockedState ? (D.srcAd || {})[k] || {} : {}; return ok(Object.entries((D.srcCnt || {})[k] || {}).map(([code, count]) => ({ code, count: count - (ad[code] || 0) })).filter(x => x.count > 0)); }
     if (path === '/api/sources') { const cat = q.get('category'), m = {}; P.forEach(p => { if (!cat || cat === 'all' || p.category === cat) m[p.source] = (m[p.source] || 0) + 1; }); return ok(Object.entries(m).map(([code, count]) => ({ code, count }))); }

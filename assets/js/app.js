@@ -544,7 +544,7 @@
       + '<div class="fact"><span>리뷰</span><b>' + (p.reviewCount ? num(p.reviewCount) : '-') + '</b></div>'
       + '<div class="fact"><span>' + (p.keyword ? '연관 검색어' : '판매처 순위') + '</span><b>' + (p.keyword ? '#' + esc(p.keyword) : (p.sourceRank ? p.sourceRank + '위' : '-')) + '</b></div>'
       + '</div>'
-      + '<div id="dSpark"></div>'
+      + '<div id="dSpark"><div class="d-wait" aria-hidden="true"></div></div>'
       + '<div class="d-vote" id="dVote" hidden></div>'
       + ((p.badges || []).length ? '<div class="d-ranks">' + p.badges.map(b => '<span class="d-rank">' + esc(b) + '</span>').join('') + '</div>' : '')
       + '<div class="d-cta">'
@@ -554,7 +554,7 @@
       + '</div>'
       + ((p.source === 'coupang' || offers.some(o => o.source === 'coupang')) ? '<p class="d-disc">' + esc(META.site.disclosure) + '</p>' : '<p class="d-disc">구매하기를 누르면 판매처 상품 페이지로 이동합니다.</p>')
       + '</div></div>'
-      + '<div class="d-sec"><div class="tp-slot" data-slot="detail_bottom"></div><div id="dRel"></div><div id="dNext"></div></div>';
+      + '<div class="d-sec"><div class="tp-slot" data-slot="detail_bottom"></div><div id="dRel"><div class="d-wait rel-wait" aria-hidden="true"></div></div><div id="dNext"></div></div>';
   }
   function offersHtml(p, offers) {
     if (offers.length < 2) return '';
@@ -581,17 +581,27 @@
   }
   let guideLinksP;
   const guideLinks = () => guideLinksP || (guideLinksP = fetch('guide/links.json').then(r => (r.ok ? r.json() : [])).catch(() => []));
-  function fillExtras(p) {
+  function fillPrice(p) {
     const sheet = $('#detailSheet');
     const ph = (p.priceHistory || []).filter(x => x.price);
-    if ($('#dSpark', sheet)) $('#dSpark', sheet).innerHTML = verdictHtml(p.verdict) + (ph.length >= 2 ? sparkline(ph) : '') + statsHtml(p.priceStats);
+    const sp = $('#dSpark', sheet);
+    if (sp && !sp.dataset.done) {
+      sp.dataset.done = 1;
+      sp.innerHTML = '<div class="d-in">' + (ph.length >= 2 ? verdictHtml(p.verdict) + sparkline(ph) + statsHtml(p.priceStats) : '<p class="d-nohist">가격을 기록하기 시작한 지 얼마 안 된 상품이에요. 기록이 쌓이면 여기에 그래프가 나와요.</p>') + '</div>';
+    }
+  }
+  function fillExtras(p) {
+    const sheet = $('#detailSheet');
+    fillPrice(p);
     if ($('#dOffers', sheet) && p.offers) $('#dOffers', sheet).innerHTML = offersHtml(p, offersOf(p));
     const rel = $('#dRel', sheet);
     if (rel && (p.related || []).length && !rel.dataset.done) {
       rel.dataset.done = 1;
+      rel.classList.add('d-in');
       rel.innerHTML = '<h4>같은 카테고리 인기 상품</h4><div class="rel">' + p.related.map((r, i) => cardHtml(r, i, { rank: false }).replace('data-open=', 'data-rel=')).join('') + '</div>';
       bindImgs(rel);
     }
+    else if (rel && !rel.dataset.done) { rel.classList.add('none'); rel.innerHTML = ''; }
     const nx = $('#dNext', sheet);
     if (nx && !nx.dataset.done) { // 다음 페이지로 이어보기: 같은 또래 검색어 + 순위·리포트·가이드 링크
       nx.dataset.done = 1;
@@ -624,13 +634,13 @@
     box.innerHTML = '<div class="v-head"><b>나라면 살까요?</b><select aria-label="내 나이대"><option value="">내 나이대</option>'
       + ['10', '20', '30', '40', '50', '60'].map(a => '<option value="' + a + '"' + (a === age ? ' selected' : '') + '>' + ageName(a) + '</option>').join('') + '</select></div>'
       + '<div class="v-btns">' + btn(1, '👍 살래요') + btn(0, '👎 안 살래요') + '</div>'
-      + '<p class="v-res" aria-live="polite">' + (rows.length ? '살래요 · ' + rows.map(r => '<span' + (r.age === age ? ' class="me"' : '') + '>' + ageName(r.age) + ' <b>' + votePct(r) + '</b></span>').join('') : '아직 투표가 없어요. 첫 번째로 골라 보세요!') + '</p>';
+      + '<p class="v-res" aria-live="polite">' + (!rows ? '투표 결과를 불러오는 중이에요' : rows.length ? '살래요 · ' + rows.map(r => '<span' + (r.age === age ? ' class="me"' : '') + '>' + ageName(r.age) + ' <b>' + votePct(r) + '</b></span>').join('') : '아직 투표가 없어요. 첫 번째로 골라 보세요!') + '</p>';
     $('select', box).onchange = e => localStorage.setItem('tp_myage', e.target.value);
     $$('[data-vote]', box).forEach(b => { b.onclick = () => sendVote(id, +b.dataset.vote); });
   }
   const voteRows = r => { if (!r.ok) throw new Error('투표 서버 응답 ' + r.status); return r.json(); };
-  // 서버가 응답하지 않으면 투표 칸을 숨긴 채 둔다
-  const loadVote = id => fetch(VOTE_API + '?id=' + id).then(voteRows).then(rows => drawVote(id, rows)).catch(() => {});
+  // 칸은 창을 열 때 바로 그리고, 결과는 오는 대로 글자만 바꾼다 (늦게 나타나며 창이 밀리지 않게)
+  const loadVote = id => fetch(VOTE_API + '?id=' + id).then(voteRows).then(rows => drawVote(id, rows)).catch(() => { const r = $('#dVote .v-res'); if (r && detailOpen === id) r.textContent = '지금은 투표 결과를 볼 수 없어요.'; });
   async function sendVote(id, up) {
     const sel = $('#dVote select');
     if (!sel.value) { toast('내 나이대를 먼저 골라 주세요'); sel.focus(); return; }
@@ -649,10 +659,18 @@
     bindImgs(box);
     $$('.tp-slot', box).forEach(renderAd);
     box.scrollTop = 0;
+    drawVote(p.id, null);
     loadVote(p.id);
     const c = productCache.get(p.id);
     if (c && c.related) fillExtras(c); // 이미 받아온 데이터가 있으면 바로 채움
   }
+  // 상품에 손이나 마우스가 닿으면 가격 기록을 미리 받아 둠. 홈 안의 상품 링크는 새로고침 없이 창으로 엶
+  const warm = e => { const id = e.target.closest?.('.card[data-id]')?.dataset.id; if (id) window.TP_WARM?.(+id); };
+  ['pointerover', 'pointerdown', 'focusin'].forEach(t => document.addEventListener(t, warm, { passive: true }));
+  $('#main').addEventListener('click', e => {
+    const a = e.target.closest('a[href^="./?p="]');
+    if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); openDetail(+new URL(a.href).searchParams.get('p'), null); }
+  });
   const setVT = (el, name) => { if (el) el.style.viewTransitionName = name || ''; };
   const lockScroll = on => { document.documentElement.classList.toggle('lock', on); };
 
@@ -668,6 +686,7 @@
     } catch { pushedHistory = false; }
     document.title = p.title + ' | 또래픽';
     const detail = $('#detail'), sheet = $('#detailSheet');
+    if (STATIC) api('/api/history/' + id).then(h => { if (detailOpen === id && h) fillPrice(h); }).catch(() => {}); // 관련 상품을 기다리지 않고 그래프부터
     const full = getProduct(id).then(d => { if (detailOpen === id) fillExtras(d); return d; }).catch(() => null);
     if (wasOpen) { // 상세 안에서 다른 상품으로
       sheet.classList.remove('swap'); void sheet.offsetWidth; sheet.classList.add('swap');

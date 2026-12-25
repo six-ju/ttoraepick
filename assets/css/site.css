@@ -130,3 +130,8 @@ h2 + .note { margin: 0; padding: 0; background: none; } /* 소개·정책처럼 
   .rank { grid-template-columns: 1fr; }
   .scroll .tbl, .scroll .mx { min-width: 620px; }
 }
+
+/* 글의 확인 기준과 그래프 출처 */
+.basis { font-size: 14px; line-height: 1.65; color: var(--ink2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; margin: -10px 0 26px; }
+.basis b { color: var(--ink); margin-right: 6px; }
+.chart-src { font-size: 13px; color: var(--ink3); margin: -14px 0 28px; }

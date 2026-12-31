@@ -154,15 +154,15 @@
   const SORT = { score: (a, b) => b.score - a.score, popular: (a, b) => Math.min(99, ...Object.values(a.ages || {})) - Math.min(99, ...Object.values(b.ages || {})) || b.score - a.score, price_asc: (a, b) => (a.price ?? 1e12) - (b.price ?? 1e12), review: (a, b) => (b.reviewCount || 0) - (a.reviewCount || 0), new: (a, b) => b.id - a.id };
 
   // ---------- 스폰서(제휴) 저장 규칙 (2026-12-31) ----------
-  const SP_FIELDS = ['advertiser', 'agency', 'contact_name', 'contact_email', 'product', 'stage', 'amount', 'writing', 'pay_method', 'paid', 'paid_at', 'start', 'end', 'slug', 'title', 'description', 'body', 'memo', 'checks'];
-  const spPick = b => Object.fromEntries(SP_FIELDS.filter(k => k in b).map(k => [k, k === 'amount' ? Math.max(0, Math.round(+b[k] || 0)) : k === 'paid' ? !!b[k] : k === 'checks' ? (b[k] && typeof b[k] === 'object' ? b[k] : {}) : String(b[k] ?? '').slice(0, k === 'body' ? 60000 : 500)]));
+  const SP_FIELDS = ['advertiser', 'agency', 'contact_name', 'contact_email', 'product', 'stage', 'amount', 'writing', 'pay_method', 'paid', 'paid_at', 'start', 'end', 'slug', 'title', 'description', 'body', 'memo', 'checks', 'slot', 'teaser', 'items'];
+  const spPick = b => Object.fromEntries(SP_FIELDS.filter(k => k in b).map(k => [k, k === 'amount' ? Math.max(0, Math.round(+b[k] || 0)) : k === 'paid' ? !!b[k] : k === 'checks' ? (b[k] && typeof b[k] === 'object' ? b[k] : {}) : String(b[k] ?? '').slice(0, k === 'body' ? 60000 : k === 'items' ? 2000 : 500)]));
   const SP_SLUG = /^[a-z0-9][a-z0-9-]{2,59}$/, SP_DAY = /^\d{4}-\d{2}-\d{2}$/;
   /** 게시 승인 + 필요한 칸이 다 있으면 공개 칸에 복사, 아니면 공개 칸에서 지움. 주소를 바꾸면 예전 주소 공개 칸도 지움 */
   async function spMirror(db, fl, id, x, prev = {}) {
     const ok = x.stage === 'publish' && SP_SLUG.test(x.slug || '') && x.title && x.advertiser && SP_DAY.test(x.start || '') && SP_DAY.test(x.end || '') && x.end >= x.start && String(x.body || '').trim();
     const old = prev.pub_slug || x.pub_slug || '';
     if (old && (!ok || old !== x.slug)) await fl.deleteDoc(fl.doc(db, 'sponsored', old));
-    if (ok) await fl.setDoc(fl.doc(db, 'sponsored', x.slug), { title: x.title, description: x.description || '', advertiser: x.advertiser, start: x.start, end: x.end, body: x.body, updated: x.updated_at.slice(0, 10) });
+    if (ok) await fl.setDoc(fl.doc(db, 'sponsored', x.slug), { title: x.title, description: x.description || '', advertiser: x.advertiser, start: x.start, end: x.end, body: x.body, slot: x.slot || '', teaser: x.teaser || '', items: x.items || '', updated: x.updated_at.slice(0, 10) });
     const pub = ok ? x.slug : '';
     if (pub !== (x.pub_slug || '')) await fl.updateDoc(fl.doc(db, 'admin', 'main', 'sponsors', id), { pub_slug: pub });
   }

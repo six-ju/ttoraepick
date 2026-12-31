@@ -242,7 +242,7 @@
     const p = panels.get(slug);
     const key = filterKey();
     const my = p.req = (p.req || 0) + 1; // 최신 요청만 반영 (필터가 빠르게 바뀌는 경우)
-    if (reset) { p.items = []; p.offset = 0; p.key = key; p.el.innerHTML = panelHead(slug, null) + `<div class="grid">${skeletons(isMobile() ? 6 : 12)}</div>`; fitHeight(); }
+    if (reset) { p.items = []; p.offset = 0; p.key = key; p.el.innerHTML = panelHead(slug, null) + slotFor(slug) + `<div class="grid">${skeletons(isMobile() ? 6 : 12)}</div>`; fitHeight(); }
     p.loading = true;
     const u = new URLSearchParams({ limit: isMobile() ? 20 : 24, offset: p.offset, sort: state.sort });
     if (slug !== 'all') u.set('category', slug);
@@ -255,7 +255,7 @@
       if (my !== p.req || p.key !== key) return; // 그 사이 더 새 요청이 있음
       const start = p.items.length;
       p.items.push(...d.items); p.total = d.total; p.offset += d.items.length;
-      if (reset) p.el.innerHTML = panelHead(slug, d.total) + `<div class="grid"></div>`;
+      if (reset) p.el.innerHTML = panelHead(slug, d.total) + slotFor(slug) + `<div class="grid"></div>`;
       const grid = $('.grid', p.el);
       if (!d.total) grid.outerHTML = emptyHtml();
       else {
@@ -313,6 +313,18 @@
     if (slug === state.cat) fitHeight();
   }
   document.addEventListener('click', e => { const a = e.target.closest('[data-live-src]'); if (a) { track('click', { source: a.dataset.liveSrc, query: state.q, slot: a.classList.contains('live-more') ? 'live_more' : 'live' }); flush(); } });
+  // ---------- 카테고리 광고 칸 (2026-12-31, sponsor-slot.js · guide/slots.json) ----------
+  // 카테고리 탭 맨 위에 한 칸. '전체' 탭과 검색 중에는 안 보임. 순위 목록에는 광고 제품을 섞지 않음
+  let SLOTS = {};
+  const slotFor = slug => (slug === 'all' || state.q || !window.TPSlot || !SLOTS[slug] ? '' : window.TPSlot.html(SLOTS[slug]));
+  function loadSlots() {
+    fetch('guide/slots.json').then(r => (r.ok ? r.json() : [])).then(list => {
+      SLOTS = Object.fromEntries((Array.isArray(list) ? list : []).filter(s => window.TPSlot && window.TPSlot.live(s)).map(s => [s.cat, s]));
+      $$('.cat-panel').forEach(el => { const h = slotFor(el.dataset.slug), head = $('.panel-head', el); if (h && head && !$('.sp-slot', el)) head.insertAdjacentHTML('afterend', h); });
+      fitHeight();
+    }).catch(() => { /* 광고 칸 없이 */ });
+    document.addEventListener('click', e => { const a = e.target.closest('.sp-slot a'); if (a) track('sponsor_click', { slug: a.closest('.sp-slot').dataset.sp }); });
+  }
   function panelHead(slug, total) {
     const c = CATS.find(x => x.slug === slug);
     const ageLabel = state.age === 'all' ? '전체 연령' : META.ages.find(a => a.code === state.age)?.label;
@@ -1040,7 +1052,7 @@
     $('.hero-go')?.insertAdjacentHTML('beforeend', '<button type="button" id="openGift"><span aria-hidden="true">🎁</span>선물 찾기</button>');
     $('.tb-grid a')?.insertAdjacentHTML('afterend', '<a href="guide/price-study.html"><b>쿠팡 할인, 기다리면 또 올까?</b><span>상품 1,365개의 가격을 6주 동안 기록해 분석했어요.</span></a><a href="guide/discount-rate.html"><b>‘50% 할인’, 정말 반값일까?</b><span>할인율과 실제 가격 기록을 비교해 봤어요.</span></a>');
     $('#openGift')?.addEventListener('click', openGift);
-    renderAges(); renderSources(); renderCats();
+    renderAges(); renderSources(); renderCats(); loadSlots();
     enhanceSelect($('#searchCat'), { title: '카테고리 선택' });
     enhanceSelect($('#searchBrand'), { title: '쇼핑몰 선택' });
     enhanceSelect($('#sortSel'), { title: '정렬' });

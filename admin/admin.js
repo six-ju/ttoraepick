@@ -11,7 +11,7 @@
   const S = { days: 30, demo: false, me: null, meta: null }; // 2026-11-02 사장님 지시: 데모 데이터 전부 끔
   const AGE = { 10: '10대', 20: '20대', 30: '30대', 40: '40대', 50: '50대', 60: '60대+', all: '미지정' };
   const SRC = { coupang: ['쿠팡', '#E52528'], naver: ['네이버', '#03C75A'], daiso: ['다이소', '#D6001C'], musinsa: ['무신사', '#555'], oliveyoung: ['올리브영', '#84b520'] };
-  const CAT = { food: '🍙 식품', health: '🧴 생활/건강', beauty: '💄 뷰티', fashion: '👕 패션의류', acc: '👜 패션잡화', digital: '🎧 디지털/가전', living: '🛋️ 가구/인테리어', sports: '⛺ 스포츠/레저', baby: '🍼 출산/육아' };
+  const CAT = { food: '🍙 식품', health: '💊 건강', life: '🧺 생활용품', beauty: '💄 뷰티', fashion: '👕 패션의류', acc: '👜 패션잡화', digital: '🎧 디지털/가전', living: '🛋️ 가구/인테리어', sports: '⛺ 스포츠/레저', baby: '🍼 출산/육아' };
   const PRIO = { urgent: ['긴급', 'bad'], high: ['높음', 'warn'], normal: ['보통', 'info'], low: ['낮음', ''] };
   const STATUS = { todo: '할 일', doing: '진행 중', review: '검토', done: '완료', hold: '보류' };
 
@@ -612,13 +612,13 @@
 또래픽 운영자입니다. 제휴 콘텐츠 문의 주셔서 감사합니다. 또래픽은 아래 기준에 맞는 경우 제휴 콘텐츠를 진행하고 있어, 기준과 확인이 필요한 사항을 함께 정리해 드립니다.
 
 [또래픽 제휴 콘텐츠 기준]
-1. 게시 형태: 또래픽 가이드 글 1편으로 발행합니다. 순위 페이지와 홈 상단에는 넣지 않습니다.
+1. 게시 형태: 또래픽 기획전 글 1편으로 발행합니다. 해당 카테고리 탭 위쪽의 [광고] 표시 칸에서 기획전으로 연결할 수 있고, 순위 목록 안에는 넣지 않습니다.
 2. 광고 표기: 글 제목 앞에 [광고]를 붙이고, 본문 첫머리에 경제적 이해관계 표기 문구를 넣습니다.
 3. 링크: 본문의 제품 링크는 모두 rel="sponsored nofollow"로 처리하며, 최대 3개까지 넣습니다.
-4. 작성: 주신 가이드를 바탕으로 또래픽이 직접 작성합니다. 발행 전 검토 1회와 발행 후 수정 1회가 포함됩니다.
+4. 작성: 주신 가이드를 바탕으로 또래픽이 직접 작성합니다. 발행 전 검토 2회와 발행 후 수정 1회가 포함됩니다.
 5. 내용 확인: 제품의 효능, 성능 등 사실 관계 문구는 귀사에서 확인해 주신 표현만 사용합니다. 사전 심의가 필요한 품목이라면 심의를 마친 문구로 받겠습니다.
 6. 게시 기간: 발행일로부터 3개월 유지가 기본이며, 연장은 별도로 협의합니다. 기간이 끝나면 글을 내립니다.
-7. 제작 기간: 가이드와 자료를 받은 뒤 5일 안팎입니다.
+7. 제작 기간: 가이드와 자료를 받은 뒤 영업일 기준 5일 안팎입니다.
 8. 비용 지급: 발행 후 7일 안에 지급해 주시는 것을 기본으로 합니다.
 
 [확인 부탁드릴 사항]
@@ -682,7 +682,7 @@
         <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
         ${l.length ? l.map((s, i) => `<tr><td><b>${esc(s.advertiser || '(광고주 미정)')}</b>${s.agency ? `<br><span class="muted">${esc(s.agency)}</span>` : ''}</td>
           <td>${esc(s.title || '-')}${s.slug ? `<br><code>/guide/${esc(s.slug)}.html</code>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}` : ''}</td>
-          <td><span class="tag ${st[i][1]}">${st[i][0]}</span></td>
+          <td><span class="tag ${st[i][1]}">${st[i][0]}</span>${s.slot ? `<br><span class="muted" style="font-size:12px">광고 칸: ${esc(CAT[s.slot] || s.slot)}</span>` : ''}</td>
           <td>${s.start && s.end ? `${esc(s.start)} ~ ${esc(s.end)}${bar(s)}` : '-'}</td>
           <td class="num">${s.end && ['게시 중', '종료 임박', '게시 예약'].includes(st[i][0]) ? 'D-' + spLeft(s) : '-'}</td>
           <td class="num">${s.amount ? won(s.amount) : '-'}</td>
@@ -720,6 +720,10 @@
           <label class="full">제목 (앞에 [광고]가 자동으로 붙어요)<input name="title" maxlength="120" value="${esc(s.title)}"${dis}></label>
           <label class="full">요약 (검색 결과 설명)<input name="description" maxlength="300" value="${esc(s.description)}"${dis}></label>
           <label class="full">본문 (마크다운: ## 소제목, - 목록, **굵게**, [글자](주소). 바깥 링크는 자동으로 sponsored)<textarea name="body" rows="14" style="width:100%"${dis}>${esc(s.body)}</textarea></label>
+          <div class="full muted" style="font-weight:700;margin-top:6px">카테고리 광고 칸 (선택. 홈 카테고리 탭 맨 위에 '광고' 칸으로 이 글을 연결해요)</div>
+          <label>광고 칸 카테고리<select name="slot"${dis}><option value="">안 씀</option>${Object.entries(CAT).map(([k, t]) => `<option value="${k}"${s.slot === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+          <label>한 줄 설명 (80자)<input name="teaser" maxlength="80" value="${esc(s.teaser)}" placeholder="예: 설 선물로 고르기 좋은 세트 3가지"${dis}></label>
+          <label class="full">미리보기 제품 (최대 3줄, '이름 | 가격 | 이미지주소(https)')<textarea name="items" rows="3" style="width:100%" placeholder="선물세트 A | 39000 | https://...jpg"${dis}>${esc(s.items)}</textarea></label>
           <label class="full">메모<textarea name="memo" rows="3" style="width:100%"${dis}>${esc(s.memo)}</textarea></label>
           <p class="full err" id="spErr"></p>
           ${w ? `<div class="full row"><button class="btn primary">저장</button>${s.id ? '<button type="button" class="btn danger" id="spDel" style="margin-left:auto">삭제</button>' : ''}</div>` : ''}
@@ -737,6 +741,8 @@
         if (b.start && b.end && b.end < b.start) errs.push('종료일이 시작일보다 빨라요');
         if (b.stage === 'publish') { const miss = [['advertiser', '광고주'], ['slug', '주소'], ['start', '시작일'], ['end', '종료일'], ['title', '제목'], ['body', '본문']].filter(([k]) => !String(b[k] || '').trim()).map(x => x[1]); if (miss.length) errs.push('게시 승인하려면 필요해요: ' + miss.join(', ')); }
         if (l.some(x => x.id !== s.id && x.slug && x.slug === b.slug)) errs.push('다른 스폰서가 같은 주소를 쓰고 있어요');
+        if (b.slot && b.stage === 'publish' && l.some(x => x.id !== s.id && x.slot === b.slot && spStatus(x)[0] !== '종료' && x.stage === 'publish' && x.start <= b.end && b.start <= x.end)) errs.push('같은 기간에 이 카테고리 광고 칸을 쓰는 스폰서가 이미 있어요 (카테고리마다 한 칸)');
+        if (String(b.items || '').split(/\r?\n/).filter(x => x.trim()).length > 3) errs.push('미리보기 제품은 3줄까지예요');
         if (b.paid && !b.paid_at) b.paid_at = kday();
         if (errs.length) { $('#spErr').textContent = errs.join(' · '); return; }
         if (linkCount(b.body) > 3 && !confirm('본문 링크가 3개를 넘어요. 운영 기준은 최대 3개예요. 그래도 저장할까요?')) return;

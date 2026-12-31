@@ -140,20 +140,17 @@
     try {
       const d = await api(`/api/keywords?age=${state.age === 'all' ? '' : state.age}&limit=12`);
       const box = $('#kwBox');
-      if (!d.items.length) { box.hidden = true; return; }
-      box.hidden = false;
+      box.classList.toggle('none', !d.items.length); box.hidden = !d.items.length; // none = 보여줄 게 없어서 잡아 둔 자리도 비움
+      if (!d.items.length) return;
       const chips = d.items.map((k, i) => `<button class="kw-chip" data-kw="${esc(k.keyword)}"><b>${i + 1}</b>${esc(k.keyword)}</button>`).join('');
       $('#kwList').innerHTML = chips + chips; // 무한 마키
       renderSheetKeywords(d.items);
-    } catch { $('#kwBox').hidden = true; }
+    } catch { $('#kwBox').hidden = true; $('#kwBox').classList.add('none'); }
   }
   $('#kwList').addEventListener('click', e => { const b = e.target.closest('[data-kw]'); if (b) runSearch(b.dataset.kw); });
 
   // 탭 줄만 가로로 움직인다. scrollIntoView 는 페이지까지 세로로 밀어 상단 고지를 가림
   function centerIn(box, el, smooth) { box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' }); }
-
-  // 상품이 먼저 보이게 기획전·읽을거리는 상품 아래로. 봇이 index.html 을 예전 순서로 되돌려도 유지된다
-  if ($('#curations').compareDocumentPosition($('#catViewport')) & Node.DOCUMENT_POSITION_FOLLOWING) $('#main').append($('#curations'), $('.tp-cur'), $('.tb-reads'));
 
   // ---------- 카테고리 탭 + 슬라이드 ----------
   function renderCats() {
@@ -845,6 +842,7 @@
   async function renderCurations() {
     const box = $('#curations');
     const list = (META.curations || []).filter(c => (c.age || 'all') === state.age);
+    box.classList.toggle('none', !list.length);
     if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
     const ids = [...new Set(list.flatMap(c => c.productIds))].slice(0, 200);
     const d = ids.length ? await api('/api/products?ids=' + ids.join(',')).catch(() => ({ items: [] })) : { items: [] };

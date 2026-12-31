@@ -26,7 +26,10 @@
 .hero-title { font-size: 21px !important; letter-spacing: -.035em; } .hero-title br { display: none; }
 .hero-when { margin: 0; font-size: 13px; color: var(--ink3); } .hero .age-switch { margin-left: auto; box-shadow: none; }
 .bar { margin-top: 8px; }
-.kw { max-width: 1240px; margin: 28px auto 0; }
+.kw { max-width: 1240px; margin: 16px auto 0; } .curations { margin-top: 14px; }
+/* 인기 검색어·기획전은 상품 위에 있고 나중에 채워지므로 자리를 미리 잡아 상품이 밀리지 않게 (2026-12-31) */
+.kw[hidden]:not(.none) { display: flex !important; visibility: hidden; min-height: 45px; } .curations[hidden]:not(.none) { display: grid !important; visibility: hidden; min-height: 141px; } .cat-viewport { min-height: 100vh; }
+.kw.none[hidden], .curations.none[hidden] { display: none !important; }
 .age-word { background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--brand) !important; }
 @media (max-width: 860px) {
   .home-nav div { gap: 20px; padding: 0 16px; } .home-nav a { padding: 10px 0; }
@@ -35,7 +38,7 @@
   .research h2 { margin-top: 40px; font-size: 22px; } .research .posts { grid-template-columns: 1fr; } .research .posts a { grid-template-columns: 82px 1fr; gap: 12px; padding: 16px 0; } .research .posts .num { font-size: 22px; } .research .posts b { font-size: 17px; } .research .posts div span { display: none; }
   .research .posts li:nth-child(n+5) { display: none; }
   .hero { padding: 14px 16px 0; gap: 8px 12px; } .hero-title { font-size: 18px !important; margin: 0 !important; } .hero-when { display: none; } .hero .age-switch { margin: 0; }
-  .kw { margin: 24px 16px 0; }
+  .kw { margin: 12px 16px 0; } .curations { margin-top: 10px; padding: 0 16px; scroll-padding: 0 16px; }
 }
 @media (prefers-reduced-motion: no-preference) { .research .pline path { stroke-dasharray: 1600; animation: draw 1.4s ease-out both; } .research .pline circle { animation: dot .3s 1.2s ease-out both; } @keyframes draw { from { stroke-dashoffset: 1600; } } @keyframes dot { from { opacity: 0; } } }
 

@@ -651,6 +651,26 @@
   }
   const addMonths = (d, n) => { const t = new Date(d + 'T00:00:00Z'); const day = t.getUTCDate(); t.setUTCMonth(t.getUTCMonth() + n); if (t.getUTCDate() !== day) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
   const linkCount = b => (String(b || "").match(/https?:\/\//g) || []).length;
+  // 광고 상품 (2026-12-31): [이름, 상품 수, 소개 페이지를 만드는지, 설명]. server/lib/sponsored.js TIERS 와 같음
+  const SP_TIER = { basic: ['낮은 구독형', 5, false, '카드 → 오른쪽 상품 목록, 상품을 누르면 광고주 링크로 바로'], premium: ['높은 구독형', 10, true, '카드 → 소개 페이지 (소개·요약·사진 + 상품)'], standard: ['낮은 구독형', 5, false, ''], '': ['기획전 (단건)', 10, true, ''] };
+  const SP_IMG = /^(https:\/\/[^\s"'<>]{4,490}|\/assets\/sponsor\/[\w./-]{1,200})$/;
+  const spImg = u => { u = String(u || '').trim(); return SP_IMG.test(u) && !u.includes('..') ? u : ''; };
+  /** 상품: 배열 [{name, price, image, url, intro, memo}] 또는 예전 '이름 | 가격 | 사진 | 구매주소 | 설명' 줄 글 */
+  const spItems = (v, max = 10) => (Array.isArray(v) ? v : String(v || '').split(/\r?\n/).filter(l => l.trim()).map(l => { const [name, price, image, url, memo] = l.split('|').map(t => t.trim()); return { name, price, image, url, memo }; }))
+    .map(x => ({ name: String(x.name || '').trim().slice(0, 60), price: +String(x.price || '').replace(/[^0-9]/g, '') || 0, image: spImg(x.image), url: /^https:\/\/\S{4,990}$/.test(String(x.url || '').trim()) ? String(x.url).trim() : '', intro: String(x.intro || '').trim().slice(0, 300), memo: String(x.memo || x.note || '').trim().slice(0, 80) }))
+    .filter(x => x.name).slice(0, max);
+  /** 기획전 주소: 처음 저장할 때 계약 정보 + 무작위 값을 SHA-256 으로 섞어 'sp-' + 10자리 코드. 있는 주소와 겹치면 다시 만듦. 한 번 정하면 안 바뀜 */
+  async function spNewSlug(b, taken) {
+    for (let i = 0; i < 8; i++) {
+      const rnd = Array.from(crypto.getRandomValues(new Uint8Array(16))).join('.');
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([b.advertiser, b.agency, b.contact_email, b.start, b.amount, Date.now(), rnd].join('|')));
+      const slug = 'sp-' + Array.from(new Uint8Array(buf)).map(x => x.toString(36)).join('').slice(0, 10);
+      if (/^sp-[a-z0-9]{10}$/.test(slug) && !taken.has(slug)) return slug;
+    }
+    throw new Error('주소를 만들지 못했어요. 한 번 더 저장해 주세요');
+  }
+  const spEnd = (start, m) => { const t = new Date(addMonths(start, m) + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); }; // 1개월: 1/10 → 2/9 (이날까지)
+  const spFrame = (body, css, h = 360) => `<iframe sandbox="allow-same-origin" style="width:100%;border:1px solid var(--line);border-radius:12px;background:#fff;height:${h}px" srcdoc="${esc(`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"><link rel="stylesheet" href="${css}"><style>body{padding:14px;font-family:Pretendard Variable,sans-serif}</style></head><body>${body}</body></html>`)}"></iframe>`;
 
   async function sponsorCard(v) { // 대시보드 맨 위 한 줄 (게시 중·예약·미입금이 있을 때만)
     let l; try { l = await GET('/api/admin/sponsors'); } catch { return; }
@@ -682,81 +702,161 @@
         <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
         ${l.length ? l.map((s, i) => `<tr><td><b>${esc(s.advertiser || '(광고주 미정)')}</b>${s.agency ? `<br><span class="muted">${esc(s.agency)}</span>` : ''}</td>
           <td>${esc(s.title || '-')}${s.slug ? `<br><code>/guide/${esc(s.slug)}.html</code>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}` : ''}</td>
-          <td><span class="tag ${st[i][1]}">${st[i][0]}</span>${s.slot ? `<br><span class="muted" style="font-size:12px">광고 칸: ${esc(CAT[s.slot] || s.slot)}</span>` : ''}</td>
+          <td><span class="tag ${st[i][1]}">${st[i][0]}</span><br><span class="muted" style="font-size:12px">${esc((SP_TIER[s.tier || ''] || SP_TIER[''])[0].split(':')[0])}${s.slot ? ' · 광고 칸: ' + esc(CAT[s.slot] || s.slot) : ''}</span></td>
           <td>${s.start && s.end ? `${esc(s.start)} ~ ${esc(s.end)}${bar(s)}` : '-'}</td>
           <td class="num">${s.end && ['게시 중', '종료 임박', '게시 예약'].includes(st[i][0]) ? 'D-' + spLeft(s) : '-'}</td>
           <td class="num">${s.amount ? won(s.amount) : '-'}</td>
           <td>${s.paid ? `<span class="tag ok">입금 ${esc(s.paid_at || '')}</span>` : s.stage === 'review' || s.stage === 'stopped' ? '-' : '<span class="tag warn">미입금</span>'}</td>
-          <td style="white-space:nowrap">${['게시 중', '종료 임박'].includes(st[i][0]) ? `<a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="8" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
+          <td style="white-space:nowrap">${['게시 중', '종료 임박'].includes(st[i][0]) && (SP_TIER[s.tier || ''] || SP_TIER[''])[2] ? `<a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="8" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
         </tbody></table></div></div>`;
     $('#spTpl').onclick = async () => {
       try { await navigator.clipboard.writeText(SP_TEMPLATE); toast('회신 양식을 복사했어요. {담당자}만 바꿔서 쓰세요'); }
       catch { openDrawer(`<h2>회신 양식</h2><p class="muted">복사가 막혀 있어요. 아래를 직접 복사하세요.</p><textarea rows="24" style="width:100%">${esc(SP_TEMPLATE)}</textarea>`); }
     };
-    const open = s => {
-      s = s || { stage: 'review', checks: {} };
+    // 스폰서 추가/수정 새 창 (2026-12-31, 피그마 '또래픽 어드민 스폰서 화면' v2): ①계약 ②광고 상품·노출 ③상품 ④소개 페이지 ⑤미리보기·게시
+    const open = s0 => {
+      const s = s0 ? { ...s0 } : { stage: 'review', checks: {}, tier: 'basic', months: '1' };
+      if (s.tier === 'standard') s.tier = 'basic'; if (!s.tier) s.tier = 'premium'; // 예전 건: Standard → 낮은, 단건 기획전 → 높은
       const ck = s.checks || {}, dis = w ? '' : ' disabled';
-      openDrawer(`<h2>${s.id ? '스폰서 수정' : '스폰서 추가'}</h2>
-        <form class="form" id="spf">
-          <div class="full muted" style="font-weight:700">계약</div>
-          <label>광고주 (글에 표시돼요)<input name="advertiser" maxlength="60" value="${esc(s.advertiser)}" placeholder="브랜드명"${dis}></label>
-          <label>대행사<input name="agency" value="${esc(s.agency)}" placeholder="예: TMCK"${dis}></label>
+      let items = spItems(s.items).map(x => ({ ...x, price: x.price || '' }));
+      if (!items.length) items = [{ name: '', price: '', image: '', url: '', intro: '', memo: '' }];
+      const sec = (n, title, desc, inner, cls = '') => `<section class="card sp-sec ${cls}" style="margin:0 0 14px;padding:18px 20px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><b style="width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--panel);display:grid;place-items:center;font-size:13px">${n}</b><div><b style="font-size:15px">${title}</b><div class="muted" style="font-size:12px">${desc}</div></div></div><div class="form" style="margin:0">${inner}</div></section>`;
+      const sel = (name, opts, v) => `<select name="${name}"${dis}>${opts.map(([k, t]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+      const months = s.months || (s.start && s.end ? '' : '1');
+      const tierCard = k => `<label class="sp-tier" style="display:block;padding:12px 14px;border-radius:12px;border:${s.tier === k ? '2px solid var(--brand)' : '1px solid var(--line)'};cursor:pointer"><input type="radio" name="tier" value="${k}"${s.tier === k ? ' checked' : ''}${dis} style="margin-right:6px"><b>${SP_TIER[k][0]}</b> <span class="muted">· 상품 ${SP_TIER[k][1]}개까지</span><div class="muted" style="font-size:12px;margin-top:4px">${SP_TIER[k][3]}</div></label>`;
+      openDrawer(`<h2 style="margin:0 0 4px">${s.id ? '스폰서 수정' : '스폰서 추가'}</h2>
+        <div class="row" style="gap:6px;margin:0 0 14px;flex-wrap:wrap">${['① 계약', '② 광고 상품·노출', '③ 상품', '④ 소개 페이지', '⑤ 미리보기·게시'].map((t, i) => `<a class="btn sm" href="#sps${i + 1}" data-jump="sps${i + 1}">${t}</a>`).join('')}</div>
+        <form id="spf" style="display:block">
+        <div id="sps1">${sec(1, '계약', '누구랑, 얼마에, 몇 개월 하기로 했는지. 사장님만 보여요', `
+          <label>광고주 * <span class="muted">(광고에 'OO 제공'으로 보여요)</span><input name="advertiser" maxlength="60" value="${esc(s.advertiser)}" placeholder="브랜드명"${dis}></label>
+          <label>대행사<input name="agency" value="${esc(s.agency)}"${dis}></label>
           <label>담당자<input name="contact_name" value="${esc(s.contact_name)}"${dis}></label>
           <label>담당자 메일<input name="contact_email" type="email" value="${esc(s.contact_email)}"${dis}></label>
-          <label class="full">소개할 제품<input name="product" value="${esc(s.product)}"${dis}></label>
-          <label>단계<select name="stage"${dis}>${Object.entries(SP_STAGE).map(([k, t]) => `<option value="${k}"${s.stage === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
-          <label>작성<select name="writing"${dis}><option value="ours"${s.writing !== 'theirs' ? ' selected' : ''}>또래픽이 작성</option><option value="theirs"${s.writing === 'theirs' ? ' selected' : ''}>원고 받음</option></select></label>
+          <label>단계${sel('stage', Object.entries(SP_STAGE), s.stage)}</label>
+          <label>원고${sel('writing', [['ours', '또래픽이 작성'], ['theirs', '원고 받음']], s.writing === 'theirs' ? 'theirs' : 'ours')}</label>
           <label>금액 (원)<input name="amount" type="number" min="0" step="1000" value="${esc(s.amount || '')}"${dis}></label>
-          <label>지급 방식<input name="pay_method" value="${esc(s.pay_method)}" placeholder="예: 발행 후 7일, 원천징수 3.3%"${dis}></label>
-          <label class="aido"><input type="checkbox" name="paid"${s.paid ? ' checked' : ''}${dis}> 입금 받음</label>
+          <label>지급 방식<input name="pay_method" value="${esc(s.pay_method)}" placeholder="예: 발행 후 7일, 세금계산서"${dis}></label>
           <label>입금일<input name="paid_at" type="date" value="${esc(s.paid_at)}"${dis}></label>
-          <div class="full muted" style="font-weight:700;margin-top:6px">문의 확인 (회신 양식의 확인 요청)</div>
-          ${SP_CHECKS.map(([k, t]) => `<label class="aido full"><input type="checkbox" name="ck_${k}"${ck[k] ? ' checked' : ''}${dis}> ${esc(t)}</label>`).join('')}
-          <div class="full muted" style="font-weight:700;margin-top:6px">게시 (단계가 '게시 승인'일 때만 사이트에 올라가요)</div>
-          <label class="full">주소 (영문 소문자·숫자·-)<input name="slug" pattern="[a-z0-9][a-z0-9\\-]{2,59}" value="${esc(s.slug)}" placeholder="seollal-gift-2027"${dis}></label>
-          <label>시작일<input name="start" type="date" value="${esc(s.start)}"${dis}></label>
-          <label>종료일 <span class="muted">(이날까지 보여요)</span><input name="end" type="date" value="${esc(s.end)}"${dis}></label>
-          ${w ? '<div class="full row"><button type="button" class="btn sm" id="sp3m">시작일 + 3개월로 종료일 채우기</button></div>' : ''}
-          <label class="full">제목 (앞에 [광고]가 자동으로 붙어요)<input name="title" maxlength="120" value="${esc(s.title)}"${dis}></label>
-          <label class="full">요약 (검색 결과 설명)<input name="description" maxlength="300" value="${esc(s.description)}"${dis}></label>
-          <label class="full">본문 (마크다운: ## 소제목, - 목록, **굵게**, [글자](주소). 바깥 링크는 자동으로 sponsored)<textarea name="body" rows="14" style="width:100%"${dis}>${esc(s.body)}</textarea></label>
-          <div class="full muted" style="font-weight:700;margin-top:6px">카테고리 광고 칸 (선택. 홈 카테고리 탭 맨 위에 '광고' 칸으로 이 글을 연결해요)</div>
-          <label>광고 칸 카테고리<select name="slot"${dis}><option value="">안 씀</option>${Object.entries(CAT).map(([k, t]) => `<option value="${k}"${s.slot === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-          <label>한 줄 설명 (80자)<input name="teaser" maxlength="80" value="${esc(s.teaser)}" placeholder="예: 설 선물로 고르기 좋은 세트 3가지"${dis}></label>
-          <label class="full">미리보기 제품 (최대 3줄, '이름 | 가격 | 이미지주소(https)')<textarea name="items" rows="3" style="width:100%" placeholder="선물세트 A | 39000 | https://...jpg"${dis}>${esc(s.items)}</textarea></label>
-          <label class="full">메모<textarea name="memo" rows="3" style="width:100%"${dis}>${esc(s.memo)}</textarea></label>
-          <p class="full err" id="spErr"></p>
-          ${w ? `<div class="full row"><button class="btn primary">저장</button>${s.id ? '<button type="button" class="btn danger" id="spDel" style="margin-left:auto">삭제</button>' : ''}</div>` : ''}
-        </form>`);
-      if (!w) return;
+          <label>입금 여부${sel('paid', [['', '입금 전'], ['1', '입금 받음']], s.paid ? '1' : '')}</label>
+          <label>광고 노출 개월${sel('months', [['1', '1개월'], ['3', '3개월'], ['6', '6개월'], ['12', '12개월'], ['', '직접 (종료일 입력)']], months)}</label>
+          <label>시작일 *<input name="start" type="date" value="${esc(s.start)}"${dis}></label>
+          <label>종료일 <span class="muted">(이날까지 보이고 다음 날 자동으로 내려가요)</span><input name="end" type="date" value="${esc(s.end)}"${dis}></label>
+          <details class="full"><summary class="muted" style="cursor:pointer">문의 확인 체크 (회신 양식의 확인 요청) · ${SP_CHECKS.filter(([k]) => ck[k]).length} / ${SP_CHECKS.length}</summary>${SP_CHECKS.map(([k, t]) => `<label class="aido full"><input type="checkbox" name="ck_${k}"${ck[k] ? ' checked' : ''}${dis}> ${esc(t)}</label>`).join('')}</details>`)}</div>
+        <div id="sps2">${sec(2, '광고 상품과 노출', '카테고리 탭 순위 위에 기획전 카드 모양으로 들어가요', `
+          <div class="full" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tierCard('basic')}${tierCard('premium')}</div>
+          <label>카테고리 *<select name="slot"${dis}><option value="">고르기</option>${Object.entries(CAT).map(([k, t]) => `<option value="${k}"${s.slot === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+          <label>카드 제목 *<input name="title" maxlength="120" value="${esc(s.title)}" placeholder="예: 부모님 설 건강 선물"${dis}></label>
+          <label class="full">카드 부제 (80자)<input name="teaser" maxlength="80" value="${esc(s.teaser)}" placeholder="예: 50대가 많이 찾는 건강 선물 세트"${dis}></label>
+          <div class="full" style="background:var(--chip);border-radius:10px;padding:10px 12px"><b style="font-size:12px">기획전 주소 (자동 생성, 고칠 수 없음)</b>
+            <div class="row" style="gap:8px;margin-top:6px"><input readonly id="spLink" value="${s.slug ? 'https://ttorae.com/guide/' + esc(s.slug) + '.html' : '저장하면 자동으로 만들어져요'}" style="flex:1">${s.slug ? '<button type="button" class="btn sm" id="spCopy">복사</button>' : ''}</div>
+            <div class="muted" style="font-size:11px;margin-top:6px">처음 저장할 때 계약 정보와 무작위 값을 섞어 알아볼 수 없는 코드로 만들고, 겹치면 다시 만들어요. 한 번 정해지면 안 바뀌어서 광고주에게 보낸 링크가 안 깨져요. 낮은 구독형은 이 주소로 글을 만들지 않고 관리용 이름으로만 써요.</div></div>`)}</div>
+        <div id="sps3">${sec(3, '상품', '＋ 상품 추가로 늘려요. ↑↓로 순서를 바꿔요', `<div class="full" id="spItems"></div>${w ? '<button type="button" class="btn full" id="spAddItem" style="border-style:dashed;justify-content:center">＋ 상품 추가</button>' : ''}`)}</div>
+        <div id="sps4">${sec(4, '소개 페이지', '높은 구독형일 때만 써요. 카드를 누르면 이 페이지가 열려요', `
+          <label class="full">대표 이미지 주소 (https 또는 /assets/sponsor/파일)<input name="hero" value="${esc(s.hero)}"${dis}></label>
+          <label class="full">요약 (페이지 위쪽 한 줄, 검색 결과 설명)<input name="description" maxlength="300" value="${esc(s.description)}"${dis}></label>
+          <label class="full">소개<textarea name="intro" rows="4" maxlength="1200" style="width:100%"${dis}>${esc(s.intro)}</textarea></label>
+          <label class="full">사진 (한 줄에 주소 하나, 6장까지. 소개 아래에 들어가요)<textarea name="photos" rows="3" style="width:100%"${dis}>${esc(s.photos)}</textarea></label>
+          <label class="full">고를 때 볼 점 (한 줄에 하나, 선택)<textarea name="points" rows="3" style="width:100%"${dis}>${esc(s.points)}</textarea></label>
+          <label class="full">주의할 점 (한 줄에 하나, 선택)<textarea name="cautions" rows="2" style="width:100%"${dis}>${esc(s.cautions)}</textarea></label>
+          <details class="full"><summary class="muted" style="cursor:pointer">추가 본문 (선택, 마크다운)</summary><textarea name="body" rows="8" style="width:100%"${dis}>${esc(s.body)}</textarea><div class="muted" style="font-size:11px">## 소제목, - 목록, **굵게**, [글자](주소). 바깥 링크는 자동으로 광고 링크(sponsored)</div></details>`, 'sp-high')}</div>
+        <div id="sps5">${sec(5, '미리보기하고 게시', '저장하지 않아도 입력한 대로 바뀌어요. 실제 사이트에는 안 나가요', `<div class="full" id="spPrev"></div><div class="full" id="spCheck"></div><label class="full">메모 (사장님만)<textarea name="memo" rows="2" style="width:100%"${dis}>${esc(s.memo)}</textarea></label>`)}</div>
+        <p class="err" id="spErr"></p>
+        ${w ? `<div class="sp-foot-bar" style="position:sticky;bottom:-22px;background:var(--panel);border-top:1px solid var(--line);margin:0 -22px -22px;padding:12px 22px;display:flex;gap:8px;align-items:center">${s.id ? '<button type="button" class="btn danger" id="spDel">삭제</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-close>취소</button><button class="btn" data-save="keep">저장</button><button class="btn primary" data-save="publish">게시 승인하고 저장</button></div>` : ''}
+        </form>`, { modal: true });
       const f = $('#spf');
-      $('#sp3m').onclick = () => { if (!f.start.value) { $('#spErr').textContent = '시작일을 먼저 넣어 주세요'; return; } f.end.value = addMonths(f.start.value, 3); };
+      $$('[data-jump]').forEach(a => a.onclick = e => { e.preventDefault(); $('#' + a.dataset.jump).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      $('#spCopy') && ($('#spCopy').onclick = () => navigator.clipboard.writeText($('#spLink').value).then(() => toast('주소를 복사했어요')));
+      const tier = () => SP_TIER[(f.querySelector('[name=tier]:checked') || {}).value || 'basic'];
+      const readItems = () => $$('#spItems .sp-item').map(r => Object.fromEntries($$('[data-k]', r).map(n => [n.dataset.k, n.value])));
+      const drawItems = () => {
+        const max = tier()[1];
+        $('#spItems').innerHTML = items.map((it, i) => { const im = spImg(it.image); return `<div class="sp-item" style="display:grid;grid-template-columns:96px 1fr auto;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:0 0 10px${i >= max ? ';opacity:.45' : ''}">
+          <div><div class="muted" style="font-size:12px;font-weight:700;margin-bottom:6px">${i + 1}번${i >= max ? ' (넘침)' : ''}</div><div class="sp-thumb" style="width:96px;height:96px;border-radius:10px;background:var(--chip) center/cover no-repeat${im ? `;background-image:url('${esc(im)}')` : ''};display:grid;place-items:center;font-size:11px;color:var(--ink3)">${im ? '' : '이미지 주소<br>넣으면 보여요'}</div></div>
+          <div class="form" style="margin:0">
+            <label>상품명 *<input data-k="name" value="${esc(it.name)}"${dis}></label>
+            <label>가격 (원)<input data-k="price" type="number" min="0" step="100" value="${esc(it.price)}"${dis}></label>
+            <label class="full">구매 링크 * (https, 낮은 구독형은 상품을 누르면 여기로 바로 가요)<input data-k="url" value="${esc(it.url)}" placeholder="https://"${dis}></label>
+            <label class="full">이미지 주소 (https 또는 /assets/sponsor/파일)<input data-k="image" value="${esc(it.image)}"${dis}></label>
+            <label class="full">소개<textarea data-k="intro" rows="2" style="width:100%"${dis}>${esc(it.intro)}</textarea></label>
+            <label class="full">요약 메모 (목록·카드에 한 줄)<input data-k="memo" maxlength="80" value="${esc(it.memo)}"${dis}></label>
+          </div>
+          ${w ? `<div style="display:flex;flex-direction:column;gap:6px"><button type="button" class="btn sm" data-mv="-1" data-i="${i}" aria-label="위로">↑</button><button type="button" class="btn sm" data-mv="1" data-i="${i}" aria-label="아래로">↓</button><button type="button" class="btn sm danger" data-rm="${i}">삭제</button></div>` : '<span></span>'}
+        </div>`; }).join('');
+        $('#spAddItem') && ($('#spAddItem').textContent = `＋ 상품 추가 (${items.length} / ${max})`);
+      };
+      const read = () => {
+        const b = Object.fromEntries([...new FormData(f)].filter(([k]) => !k.startsWith('ck_')));
+        b.paid = b.paid === '1'; b.amount = +b.amount || 0; b.items = spItems(readItems(), 10);
+        b.checks = Object.fromEntries(SP_CHECKS.map(([k]) => [k, !!(f['ck_' + k] && f['ck_' + k].checked)]));
+        return b;
+      };
+      const check = b => {
+        const t = SP_TIER[b.tier] || SP_TIER.basic, out = [];
+        const miss = [['advertiser', '광고주'], ['start', '시작일'], ['end', '종료일'], ['slot', '카테고리'], ['title', '카드 제목']].filter(([k]) => !String(b[k] || '').trim()).map(x => x[1]);
+        if (!b.items.length) miss.push('상품 1개 이상');
+        if (!t[2] && b.items.some(x => !x.url)) miss.push('상품마다 구매 링크(https)');
+        if (t[2] && !String(b.intro || '').trim() && !String(b.body || '').trim()) miss.push('소개');
+        if (miss.length) out.push(['bad', '게시 승인하려면 필요해요: ' + miss.join(', ')]); else out.push(['ok', '필수 칸 다 채움']);
+        if (readItems().filter(x => String(x.name || '').trim()).length > t[1]) out.push(['bad', `${t[0]}은 상품 ${t[1]}개까지예요`]);
+        if (b.start && b.end && b.end < b.start) out.push(['bad', '종료일이 시작일보다 빨라요']);
+        if (b.slot && b.start && b.end && l.some(x => x.id !== s.id && x.slot === b.slot && x.stage === 'publish' && spStatus(x)[0] !== '종료' && x.start <= b.end && b.start <= x.end)) out.push(['bad', `같은 기간에 ${CAT[b.slot] || b.slot} 광고가 이미 있어요 (카테고리마다 한 칸)`]);
+        else if (b.slot) out.push(['ok', `같은 기간 ${CAT[b.slot] || b.slot} 광고 겹침 없음`]);
+        if (b.stage !== 'review' && !b.paid) out.push(['warn', '입금 전이에요 (게시는 가능)']);
+        return out;
+      };
+      const preview = () => {
+        const b = read(), t = SP_TIER[b.tier] || SP_TIER.basic, d = window.TPSlot ? window.TPSlot.today() : '';
+        $$('.sp-high', f).forEach(n => { n.style.opacity = t[2] ? '' : '.45'; });
+        const x = { ...b, slug: s.slug || 'preview', advertiser: b.advertiser || '(광고주)', title: b.title || '(카드 제목)', items: b.items.slice(0, t[1]), start: d, end: d, direct: !t[2] };
+        if (window.TPSlot) {
+          const card = window.TPSlot.html(x, '/'), two = t[2]
+            ? `<main class="art"><p style="background:#fff7e6;border:1px solid #ffd591;border-radius:12px;padding:10px 14px;font-size:14px"><b>광고</b> 이 글은 ${esc(x.advertiser)}로부터 원고료를 받아 작성한 광고입니다.</p><h1>[광고] ${esc(x.title)}</h1><style>${window.TPSlot.PAGE_CSS}</style>${window.TPSlot.page(x, '/')}${String(b.body || '').trim() ? '<p style="color:#888">(추가 본문은 저장하면 사이트에서 마크다운으로 보여요)</p>' : ''}</main>`
+            : window.TPSlot.panel(x, '/');
+          $('#spPrev').innerHTML = `<b style="font-size:13px">카테고리 탭 카드 ${b.slot ? '· ' + esc(CAT[b.slot] || '') : ''}</b>${spFrame(card, '/assets/css/app.css', 190)}<b style="font-size:13px;display:block;margin-top:10px">${t[2] ? '카드를 누르면: 소개 페이지' : '카드를 누르면: 오른쪽 상품 목록'}</b>${spFrame(two, t[2] ? '/assets/css/site.css' : '/assets/css/app.css', 420)}`;
+        }
+        $('#spCheck').innerHTML = check(b).map(([c, m]) => `<div style="font-size:12px;font-weight:600;color:var(--${c === 'ok' ? 'ok' : c === 'warn' ? 'warn' : 'bad'})">${c === 'ok' ? '✓' : '!'} ${esc(m)}</div>`).join('');
+      };
+      drawItems(); preview();
+      let pT; const later = () => { clearTimeout(pT); pT = setTimeout(preview, 250); };
+      f.addEventListener('input', e => { if (e.target.closest('.sp-item')) { items = readItems(); if (e.target.dataset.k === 'image') { const r = e.target.closest('.sp-item'), box = r.querySelector('.sp-thumb'), im = spImg(e.target.value); if (box) { box.style.backgroundImage = im ? `url('${im.replace(/'/g, '')}')` : ''; box.innerHTML = im ? '' : '이미지 주소<br>넣으면 보여요'; } } } later(); });
+      f.addEventListener('change', e => {
+        if (e.target.name === 'tier') { $$('.sp-tier', f).forEach(c => { c.style.border = c.querySelector('input').checked ? '2px solid var(--brand)' : '1px solid var(--line)'; }); items = readItems(); drawItems(); }
+        if ((e.target.name === 'months' || e.target.name === 'start') && f.months.value && f.start.value) f.end.value = spEnd(f.start.value, +f.months.value);
+        if (e.target.name === 'end') f.months.value = '';
+        preview();
+      });
+      if (!w) return;
+      $('#spAddItem').onclick = () => { items = readItems(); if (items.length >= tier()[1]) { $('#spErr').textContent = `${tier()[0]}은 상품 ${tier()[1]}개까지예요`; return; } items.push({ name: '', price: '', image: '', url: '', intro: '', memo: '' }); drawItems(); preview(); };
+      $('#spItems').addEventListener('click', e => {
+        const mv = e.target.closest('[data-mv]'), rm = e.target.closest('[data-rm]'); if (!mv && !rm) return;
+        items = readItems();
+        if (rm) { items.splice(+rm.dataset.rm, 1); if (!items.length) items.push({ name: '', price: '', image: '', url: '', intro: '', memo: '' }); }
+        if (mv) { const i = +mv.dataset.i, j = i + +mv.dataset.mv; if (j >= 0 && j < items.length) [items[i], items[j]] = [items[j], items[i]]; }
+        drawItems(); preview();
+      });
+      let how = 'keep';
+      $$('[data-save]', f).forEach(bt => bt.onclick = () => { how = bt.dataset.save; });
       f.onsubmit = async e => {
         e.preventDefault();
-        const fd = new FormData(f), b = Object.fromEntries([...fd].filter(([k]) => !k.startsWith('ck_')));
-        b.paid = f.paid.checked; b.amount = +b.amount || 0;
-        b.checks = Object.fromEntries(SP_CHECKS.map(([k]) => [k, !!f['ck_' + k].checked]));
-        const errs = [];
-        if (b.slug && !/^[a-z0-9][a-z0-9-]{2,59}$/.test(b.slug)) errs.push('주소는 영문 소문자·숫자·-로 3~60자');
+        const b = read(); if (how === 'publish') b.stage = 'publish';
+        const t = SP_TIER[b.tier] || SP_TIER.basic, errs = [];
+        if (readItems().filter(x => String(x.name || '').trim()).length > t[1]) errs.push(`${t[0]}은 상품 ${t[1]}개까지예요`);
         if (b.start && b.end && b.end < b.start) errs.push('종료일이 시작일보다 빨라요');
-        if (b.stage === 'publish') { const miss = [['advertiser', '광고주'], ['slug', '주소'], ['start', '시작일'], ['end', '종료일'], ['title', '제목'], ['body', '본문']].filter(([k]) => !String(b[k] || '').trim()).map(x => x[1]); if (miss.length) errs.push('게시 승인하려면 필요해요: ' + miss.join(', ')); }
-        if (l.some(x => x.id !== s.id && x.slug && x.slug === b.slug)) errs.push('다른 스폰서가 같은 주소를 쓰고 있어요');
-        if (b.slot && b.stage === 'publish' && l.some(x => x.id !== s.id && x.slot === b.slot && spStatus(x)[0] !== '종료' && x.stage === 'publish' && x.start <= b.end && b.start <= x.end)) errs.push('같은 기간에 이 카테고리 광고 칸을 쓰는 스폰서가 이미 있어요 (카테고리마다 한 칸)');
-        if (String(b.items || '').split(/\r?\n/).filter(x => x.trim()).length > 3) errs.push('미리보기 제품은 3줄까지예요');
+        if (b.stage === 'publish') for (const [c, m] of check(b)) if (c === 'bad') errs.push(m);
         if (b.paid && !b.paid_at) b.paid_at = kday();
-        if (errs.length) { $('#spErr').textContent = errs.join(' · '); return; }
-        if (linkCount(b.body) > 3 && !confirm('본문 링크가 3개를 넘어요. 운영 기준은 최대 3개예요. 그래도 저장할까요?')) return;
-        if (b.stage === 'publish' && s.stage !== 'publish' && !confirm(`'${b.title}'을(를) ${b.start}~${b.end}에 게시하도록 승인할까요? 다음 자동 업데이트부터 반영돼요.`)) return;
+        if (errs.length) { $('#spErr').textContent = errs.join(' · '); $('#spErr').scrollIntoView({ block: 'center' }); return; }
         try {
+          b.slug = s.slug || await spNewSlug(b, new Set(l.map(x => x.slug).filter(Boolean))); // 한 번 정한 주소는 그대로
+          if (b.stage === 'publish' && s.stage !== 'publish' && !confirm(`'${b.title}'을(를) ${b.start}~${b.end}에 게시하도록 승인할까요? 다음 자동 업데이트부터 반영돼요.`)) return;
           s.id ? await PATCH('/api/admin/sponsors/' + s.id, b) : await POST('/api/admin/sponsors', b);
           if (b.paid && b.amount) { // 제휴 수익 화면에도 한 줄 (같은 날 들어온 스폰서 입금은 합쳐서)
             const all = (await GET('/api/admin/sponsors')).filter(x => x.paid && x.paid_at === b.paid_at);
-            await POST('/api/admin/revenue', { date: b.paid_at, channel: 'sponsor', commission: all.reduce((t, x) => t + (+x.amount || 0), 0), imported_from: 'sponsor' }).catch(() => {});
+            await POST('/api/admin/revenue', { date: b.paid_at, channel: 'sponsor', commission: all.reduce((tt, x) => tt + (+x.amount || 0), 0), imported_from: 'sponsor' }).catch(() => {});
           }
           toast('저장했어요'); closeDrawer(); VIEWS.sponsors(v);
         } catch (err) { $('#spErr').textContent = '저장 실패: ' + err.message + (/permission|권한/i.test(err.message) ? ' (Firestore 보안 규칙에 sponsored 칸이 아직 없어요. docs/11_스폰서_콘텐츠_운영.md 참고)' : ''); }
       };
-      $('#spDel') && ($('#spDel').onclick = async () => { if (!confirm('이 스폰서를 지울까요? 게시 중이면 다음 업데이트에 글이 빠져요.')) return; await DEL('/api/admin/sponsors/' + s.id); closeDrawer(); VIEWS.sponsors(v); });
+      $('#spDel') && ($('#spDel').onclick = async () => { if (!confirm('이 스폰서를 지울까요? 게시 중이면 다음 업데이트에 광고가 빠져요.')) return; await DEL('/api/admin/sponsors/' + s.id); closeDrawer(); VIEWS.sponsors(v); });
     };
     w && ($('#spAdd').onclick = () => open());
     $$('[data-sped]', v).forEach(b => b.onclick = () => open(l.find(x => x.id === b.dataset.sped)));
@@ -992,7 +1092,7 @@
     return m < 1 ? '방금' : m < 60 ? `${Math.round(m)}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`;
   }
   // 모바일 개선 (2026-11-03): 팝업에 ✕ 닫기 버튼, 뒤로가기로 닫기
-  function openDrawer(html) { $('#drawerPanel').innerHTML = '<button type="button" class="dr-x" data-close aria-label="닫기">✕</button>' + html; if ($('#drawer').hidden) { $('#drawer').hidden = false; try { history.pushState({ tpDrawer: 1 }, ''); } catch {} } }
+  function openDrawer(html, opt = {}) { $('#drawer').classList.toggle('modal', !!opt.modal); $('#drawerPanel').innerHTML = '<button type="button" class="dr-x" data-close aria-label="닫기">✕</button>' + html; if ($('#drawer').hidden) { $('#drawer').hidden = false; try { history.pushState({ tpDrawer: 1 }, ''); } catch {} } }
   function closeDrawer() { if ($('#drawer').hidden) return; $('#drawer').hidden = true; if (history.state && history.state.tpDrawer) history.back(); }
   addEventListener('popstate', () => { if (!$('#drawer').hidden) $('#drawer').hidden = true; setSide(false); });
   $('#drawer').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDrawer(); });

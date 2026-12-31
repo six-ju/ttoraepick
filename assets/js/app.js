@@ -323,7 +323,12 @@
       $$('.cat-panel').forEach(el => { const h = slotFor(el.dataset.slug), head = $('.panel-head', el); if (h && head && !$('.sp-slot', el)) head.insertAdjacentHTML('afterend', h); });
       fitHeight();
     }).catch(() => { /* 광고 칸 없이 */ });
-    document.addEventListener('click', e => { const a = e.target.closest('.sp-slot a'); if (a) track('sponsor_click', { slug: a.closest('.sp-slot').dataset.sp }); });
+    document.addEventListener('click', e => {
+      const a = e.target.closest('.sp-slot a, .sp-slot [data-sp-open], .sp-panel a'); if (!a) return;
+      const box = a.closest('[data-sp]'); track('sponsor_click', { slug: box.dataset.sp, item: +a.dataset.i || 0 }); // item 0 = 카드, 1~ = 상품 순번
+      const o = a.dataset.spOpen && Object.values(SLOTS).find(s => s.slug === a.dataset.spOpen); // 낮은 구독형: 오른쪽 상품 목록
+      if (o) openDrawer('custom', { title: o.title, subtitle: o.teaser, items: [], html: window.TPSlot.panel(o) });
+    });
   }
   function panelHead(slug, total) {
     const c = CATS.find(x => x.slug === slug);
@@ -801,6 +806,7 @@
   }
   function renderDrawer() {
     $$('.seg button', $('#drawer')).forEach(b => b.classList.toggle('on', b.dataset.tab === drawerTab));
+    if (drawerCustom && drawerCustom.html) { $('#drawerList').innerHTML = drawerCustom.html; return; } // 광고 상품 목록 (sponsor-slot.js panel)
     const list = drawerCustom ? drawerCustom.items : store.get(drawerTab === 'wish' ? 'tp_wish' : 'tp_recent');
     const head = drawerCustom ? (drawerCustom.form || '') + `<div style="padding:8px 10px 14px"><b style="font-size:18px">${esc(drawerCustom.title)}</b><div class="s" style="color:var(--ink3);font-size:13px">${esc(drawerCustom.subtitle || '')}</div></div>` : '';
     $('#drawerList').innerHTML = head + (list.length ? list.map(p => `<button class="dl-item" data-dopen="${p.id}"><img src="${esc(p.image || PLACEHOLDER)}" alt="" referrerpolicy="no-referrer"><div><div class="s">${esc(META.sources.find(s => s.code === p.source)?.name || '')} ${p.brand ? '· ' + esc(p.brand) : ''}</div><div class="t">${esc(p.title)}</div><div class="p">${won(p.price)}</div></div></button>`).join('')

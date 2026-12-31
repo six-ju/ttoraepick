@@ -255,7 +255,7 @@
       if (my !== p.req || p.key !== key) return; // 그 사이 더 새 요청이 있음
       const start = p.items.length;
       p.items.push(...d.items); p.total = d.total; p.offset += d.items.length;
-      if (reset) p.el.innerHTML = panelHead(slug, d.total) + slotFor(slug) + `<div class="grid"></div>`;
+      if (reset) { p.el.innerHTML = panelHead(slug, d.total) + slotFor(slug) + `<div class="grid"></div>`; watchSlots(); }
       const grid = $('.grid', p.el);
       if (!d.total) grid.outerHTML = emptyHtml();
       else {
@@ -315,18 +315,29 @@
   document.addEventListener('click', e => { const a = e.target.closest('[data-live-src]'); if (a) { track('click', { source: a.dataset.liveSrc, query: state.q, slot: a.classList.contains('live-more') ? 'live_more' : 'live' }); flush(); } });
   // ---------- 카테고리 광고 칸 (2026-12-31, sponsor-slot.js · guide/slots.json) ----------
   // 카테고리 탭 맨 위에 한 칸. '전체' 탭과 검색 중에는 안 보임. 순위 목록에는 광고 제품을 섞지 않음
+  // 카테고리마다 3개까지, Premium → Standard → Basic, 같은 등급은 방문마다 섞음 (순서는 이 방문 동안 고정)
+  // 노출·클릭 기록: ad_impression / ad_click, slot = 'sp:' + 주소 (+ ':' + 상품 순번). 어드민 스폰서 화면에서 광고별로 셈
   let SLOTS = {};
-  const slotFor = slug => (slug === 'all' || state.q || !window.TPSlot || !SLOTS[slug] ? '' : window.TPSlot.html(SLOTS[slug]));
+  const slotFor = slug => (slug === 'all' || state.q || !window.TPSlot || !SLOTS[slug] ? '' : window.TPSlot.many(SLOTS[slug]));
+  const seenSp = new Set();
+  const spSeen = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return; const k = e.target.dataset.sp; spSeen.unobserve(e.target);
+    if (k && !seenSp.has(k)) { seenSp.add(k); track('ad_impression', { slot: 'sp:' + k, category: e.target.closest('.cat-panel')?.dataset.slug }); }
+  }), { threshold: 0.5 }) : null;
+  const watchSlots = () => spSeen && $$('.sp-slot').forEach(el => { if (!el.dataset.w) { el.dataset.w = 1; spSeen.observe(el); } });
   function loadSlots() {
     fetch('guide/slots.json').then(r => (r.ok ? r.json() : [])).then(list => {
-      SLOTS = Object.fromEntries((Array.isArray(list) ? list : []).filter(s => window.TPSlot && window.TPSlot.live(s)).map(s => [s.cat, s]));
-      $$('.cat-panel').forEach(el => { const h = slotFor(el.dataset.slug), head = $('.panel-head', el); if (h && head && !$('.sp-slot', el)) head.insertAdjacentHTML('afterend', h); });
-      fitHeight();
-    }).catch(() => { /* 광고 칸 없이 */ });
+      const by = {};
+      for (const s of (Array.isArray(list) ? list : [])) if (window.TPSlot && window.TPSlot.live(s)) (by[s.cat] = by[s.cat] || []).push(s);
+      SLOTS = Object.fromEntries(Object.entries(by).map(([c, l]) => [c, window.TPSlot.order(l)]));
+      $$('.cat-panel').forEach(el => { const h = slotFor(el.dataset.slug), head = $('.panel-head', el); if (h && head && !$('.sp-slots', el)) head.insertAdjacentHTML('afterend', h); });
+      watchSlots(); fitHeight();
+    }).catch(() => { /* 광고 없이 */ });
     document.addEventListener('click', e => {
       const a = e.target.closest('.sp-slot a, .sp-slot [data-sp-open], .sp-panel a'); if (!a) return;
-      const box = a.closest('[data-sp]'); track('sponsor_click', { slug: box.dataset.sp, item: +a.dataset.i || 0 }); // item 0 = 카드, 1~ = 상품 순번
-      const o = a.dataset.spOpen && Object.values(SLOTS).find(s => s.slug === a.dataset.spOpen); // 낮은 구독형: 오른쪽 상품 목록
+      const k = a.closest('[data-sp]').dataset.sp, i = +a.dataset.i || 0;
+      track('ad_click', { slot: 'sp:' + k + (i ? ':' + i : '') }); track('sponsor_click', { slug: k, item: i }); // i 0 = 카드, 1~ = 상품 순번
+      const o = a.dataset.spOpen && Object.values(SLOTS).flat().find(s => s.slug === a.dataset.spOpen); // Basic·Standard: 오른쪽 상품 목록
       if (o) openDrawer('custom', { title: o.title, subtitle: o.teaser, items: [], html: window.TPSlot.panel(o) });
     });
   }

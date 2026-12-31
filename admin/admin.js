@@ -605,16 +605,17 @@
   // ---------- 스폰서(제휴) (2026-12-31) ----------
   // 계약·금액·입금은 사장님만 보는 칸에, '게시 승인'한 글만 공개 칸에 저장 → 하루 2번(오전 7시·오후 6시 전후) 빌드가 기간 안에만 글을 올리고 끝나면 내림
   // 운영 기준: docs/11_스폰서_콘텐츠_운영.md
-  const SP_STAGE = { review: '검토 중', confirmed: '진행 확정', publish: '게시 승인', stopped: '중단' };
+  const SP_STAGE = { review: '검토 중', confirmed: '진행 확정', waiting: '대기 (자리 나면 게시)', publish: '게시 승인', stopped: '중단' };
+  const SP_SLOT_MAX = 3; // 카테고리마다 같은 기간 광고 수 (server/lib/sponsored.js SLOT_MAX)
   const SP_CHECKS = [['brand', '광고주 브랜드와 소개할 제품'], ['budget', '예산 범위'], ['guide', '콘텐츠 가이드 (주제·꼭 넣을 내용·금지 표현·분량·이미지)'], ['facts', '사실 관계 문구 확인 주체 (사전 심의 품목이면 심의 완료 문구)'], ['dates', '희망 발행일과 마감일'], ['links', '넣을 링크 주소와 개수 (최대 3개)'], ['others', '다른 브랜드와 함께 소개 가능 여부'], ['reuse', '2차 활용 계획'], ['report', '결과 보고 필요 여부'], ['contract', '계약 방식 (계약서·발주서·메일)'], ['payment', '지급 방식 (세금계산서·원천징수·지급 시점)']];
   const SP_TEMPLATE = `안녕하세요 {담당자}님,
 
 또래픽 운영자입니다. 제휴 콘텐츠 문의 주셔서 감사합니다. 또래픽은 아래 기준에 맞는 경우 제휴 콘텐츠를 진행하고 있어, 기준과 확인이 필요한 사항을 함께 정리해 드립니다.
 
 [또래픽 제휴 콘텐츠 기준]
-1. 게시 형태: 또래픽 기획전 글 1편으로 발행합니다. 해당 카테고리 탭 위쪽의 [광고] 표시 칸에서 기획전으로 연결할 수 있고, 순위 목록 안에는 넣지 않습니다.
+1. 게시 형태: 해당 카테고리 탭 위쪽에 [광고] 표시가 된 기획전 카드 1장으로 노출하고, 카드에서 소개 페이지(또는 상품 목록)로 연결합니다. 순위 목록 안에는 넣지 않습니다.
 2. 광고 표기: 글 제목 앞에 [광고]를 붙이고, 본문 첫머리에 경제적 이해관계 표기 문구를 넣습니다.
-3. 링크: 본문의 제품 링크는 모두 rel="sponsored nofollow"로 처리하며, 최대 3개까지 넣습니다.
+3. 링크: 제품 링크는 모두 rel="sponsored nofollow"(광고 링크)로 처리합니다.
 4. 작성: 주신 가이드를 바탕으로 또래픽이 직접 작성합니다. 발행 전 검토 2회와 발행 후 수정 1회가 포함됩니다.
 5. 내용 확인: 제품의 효능, 성능 등 사실 관계 문구는 귀사에서 확인해 주신 표현만 사용합니다. 사전 심의가 필요한 품목이라면 심의를 마친 문구로 받겠습니다.
 6. 게시 기간: 발행일로부터 3개월 유지가 기본이며, 연장은 별도로 협의합니다. 기간이 끝나면 글을 내립니다.
@@ -642,6 +643,7 @@
   /** [표시 이름, 태그 색, 정렬 순서] */
   function spStatus(s) {
     if (s.stage === 'stopped') return ['중단', '', 6];
+    if (s.stage === 'waiting') return ['대기', 'warn', 2];
     if (s.stage !== 'publish') return [SP_STAGE[s.stage] || '검토 중', '', s.stage === 'confirmed' ? 2 : 3];
     if (!s.pub_slug) return ['게시 정보 부족', 'bad', 0];
     const t = kday();
@@ -652,7 +654,8 @@
   const addMonths = (d, n) => { const t = new Date(d + 'T00:00:00Z'); const day = t.getUTCDate(); t.setUTCMonth(t.getUTCMonth() + n); if (t.getUTCDate() !== day) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
   const linkCount = b => (String(b || "").match(/https?:\/\//g) || []).length;
   // 광고 상품 (2026-12-31): [이름, 상품 수, 소개 페이지를 만드는지, 설명]. server/lib/sponsored.js TIERS 와 같음
-  const SP_TIER = { basic: ['낮은 구독형', 5, false, '카드 → 오른쪽 상품 목록, 상품을 누르면 광고주 링크로 바로'], premium: ['높은 구독형', 10, true, '카드 → 소개 페이지 (소개·요약·사진 + 상품)'], standard: ['낮은 구독형', 5, false, ''], '': ['기획전 (단건)', 10, true, ''] };
+  // 카테고리 칸 순서: Premium(·단건) → Standard → Basic, 같은 등급은 방문마다 섞임
+  const SP_TIER = { basic: ['Basic', 1, false, '상품 1개, 누르면 광고주 링크로 바로 · 노출·클릭 보고', 1], standard: ['Standard', 3, false, '상품 3개까지, 오른쪽 상품 목록 → 광고주 링크 · 상품별 클릭 보고', 2], premium: ['Premium', 10, true, '소개 페이지 (소개·사진·요약 + 상품 10개) · 칸 맨 위', 3], '': ['기획전 (단건)', 10, true, '', 3] };
   const SP_IMG = /^(https:\/\/[^\s"'<>]{4,490}|\/assets\/sponsor\/[\w./-]{1,200})$/;
   const spImg = u => { u = String(u || '').trim(); return SP_IMG.test(u) && !u.includes('..') ? u : ''; };
   /** 상품: 배열 [{name, price, image, url, intro, memo}] 또는 예전 '이름 | 가격 | 사진 | 구매주소 | 설명' 줄 글 */
@@ -683,7 +686,8 @@
   }
 
   VIEWS.sponsors = async v => {
-    const l = await GET('/api/admin/sponsors'), w = canW('revenue');
+    const [l, ss] = await Promise.all([GET('/api/admin/sponsors'), GET('/api/admin/sponsor-stats?days=90').catch(() => ({ stats: {} }))]), w = canW('revenue');
+    const spSt = x => (ss.stats || {})[x.slug] || { impressions: 0, clicks: 0, card: 0, items: {} };
     l.sort((a, b) => spStatus(a)[2] - spStatus(b)[2] || String(a.end || '9').localeCompare(String(b.end || '9')));
     const st = l.map(spStatus), live = l.filter((s, i) => ['게시 중', '종료 임박'].includes(st[i][0]));
     const unpaid = l.filter(s => s.stage !== 'stopped' && s.stage !== 'review' && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
@@ -699,15 +703,16 @@
       </div>
       <div class="card"><h3>🤝 스폰서 목록 ${w ? '<button class="btn sm primary" id="spAdd" style="margin-left:10px">＋ 스폰서 추가</button>' : ''} <button class="btn sm" id="spTpl" style="margin-left:6px">📋 회신 양식 복사</button></h3>
         <p class="muted" style="margin:0 0 10px">게시 승인한 글은 다음 자동 업데이트(오전 7시·오후 6시 전후)에 사이트에 올라가고, 종료일 다음 업데이트에 자동으로 내려가요. 금액·연락처는 사장님만 볼 수 있어요.</p>
-        <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
+        <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num" title="최근 90일, 카테고리 탭 광고 카드가 화면에 보인 횟수 / 카드·상품을 누른 횟수">노출 · 클릭</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
         ${l.length ? l.map((s, i) => `<tr><td><b>${esc(s.advertiser || '(광고주 미정)')}</b>${s.agency ? `<br><span class="muted">${esc(s.agency)}</span>` : ''}</td>
           <td>${esc(s.title || '-')}${s.slug ? `<br><code>/guide/${esc(s.slug)}.html</code>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}` : ''}</td>
           <td><span class="tag ${st[i][1]}">${st[i][0]}</span><br><span class="muted" style="font-size:12px">${esc((SP_TIER[s.tier || ''] || SP_TIER[''])[0].split(':')[0])}${s.slot ? ' · 광고 칸: ' + esc(CAT[s.slot] || s.slot) : ''}</span></td>
           <td>${s.start && s.end ? `${esc(s.start)} ~ ${esc(s.end)}${bar(s)}` : '-'}</td>
           <td class="num">${s.end && ['게시 중', '종료 임박', '게시 예약'].includes(st[i][0]) ? 'D-' + spLeft(s) : '-'}</td>
+          <td class="num">${(r => r.impressions || r.clicks ? `${r.impressions.toLocaleString()} · ${r.clicks.toLocaleString()}<br><span class="muted" style="font-size:12px">클릭률 ${r.impressions ? (r.clicks / r.impressions * 100).toFixed(1) : '0'}%${Object.keys(r.items).length ? ' · 상품 ' + Object.entries(r.items).sort((a, b) => a[0] - b[0]).map(([k, n]) => k + '번 ' + n).join(', ') : ''}</span>` : '<span class="muted">-</span>')(spSt(s))}</td>
           <td class="num">${s.amount ? won(s.amount) : '-'}</td>
           <td>${s.paid ? `<span class="tag ok">입금 ${esc(s.paid_at || '')}</span>` : s.stage === 'review' || s.stage === 'stopped' ? '-' : '<span class="tag warn">미입금</span>'}</td>
-          <td style="white-space:nowrap">${['게시 중', '종료 임박'].includes(st[i][0]) && (SP_TIER[s.tier || ''] || SP_TIER[''])[2] ? `<a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="8" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
+          <td style="white-space:nowrap">${['게시 중', '종료 임박'].includes(st[i][0]) && (SP_TIER[s.tier || ''] || SP_TIER[''])[2] ? `<a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="9" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
         </tbody></table></div></div>`;
     $('#spTpl').onclick = async () => {
       try { await navigator.clipboard.writeText(SP_TEMPLATE); toast('회신 양식을 복사했어요. {담당자}만 바꿔서 쓰세요'); }
@@ -716,7 +721,7 @@
     // 스폰서 추가/수정 새 창 (2026-12-31, 피그마 '또래픽 어드민 스폰서 화면' v2): ①계약 ②광고 상품·노출 ③상품 ④소개 페이지 ⑤미리보기·게시
     const open = s0 => {
       const s = s0 ? { ...s0 } : { stage: 'review', checks: {}, tier: 'basic', months: '1' };
-      if (s.tier === 'standard') s.tier = 'basic'; if (!s.tier) s.tier = 'premium'; // 예전 건: Standard → 낮은, 단건 기획전 → 높은
+      if (!s.tier) s.tier = 'premium'; // 예전 단건 기획전 → Premium
       const ck = s.checks || {}, dis = w ? '' : ' disabled';
       let items = spItems(s.items).map(x => ({ ...x, price: x.price || '' }));
       if (!items.length) items = [{ name: '', price: '', image: '', url: '', intro: '', memo: '' }];
@@ -743,15 +748,15 @@
           <label>종료일 <span class="muted">(이날까지 보이고 다음 날 자동으로 내려가요)</span><input name="end" type="date" value="${esc(s.end)}"${dis}></label>
           <details class="full"><summary class="muted" style="cursor:pointer">문의 확인 체크 (회신 양식의 확인 요청) · ${SP_CHECKS.filter(([k]) => ck[k]).length} / ${SP_CHECKS.length}</summary>${SP_CHECKS.map(([k, t]) => `<label class="aido full"><input type="checkbox" name="ck_${k}"${ck[k] ? ' checked' : ''}${dis}> ${esc(t)}</label>`).join('')}</details>`)}</div>
         <div id="sps2">${sec(2, '광고 상품과 노출', '카테고리 탭 순위 위에 기획전 카드 모양으로 들어가요', `
-          <div class="full" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tierCard('basic')}${tierCard('premium')}</div>
+          <div class="full" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">${tierCard('basic')}${tierCard('standard')}${tierCard('premium')}</div>
           <label>카테고리 *<select name="slot"${dis}><option value="">고르기</option>${Object.entries(CAT).map(([k, t]) => `<option value="${k}"${s.slot === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
           <label>카드 제목 *<input name="title" maxlength="120" value="${esc(s.title)}" placeholder="예: 부모님 설 건강 선물"${dis}></label>
           <label class="full">카드 부제 (80자)<input name="teaser" maxlength="80" value="${esc(s.teaser)}" placeholder="예: 50대가 많이 찾는 건강 선물 세트"${dis}></label>
           <div class="full" style="background:var(--chip);border-radius:10px;padding:10px 12px"><b style="font-size:12px">기획전 주소 (자동 생성, 고칠 수 없음)</b>
             <div class="row" style="gap:8px;margin-top:6px"><input readonly id="spLink" value="${s.slug ? 'https://ttorae.com/guide/' + esc(s.slug) + '.html' : '저장하면 자동으로 만들어져요'}" style="flex:1">${s.slug ? '<button type="button" class="btn sm" id="spCopy">복사</button>' : ''}</div>
-            <div class="muted" style="font-size:11px;margin-top:6px">처음 저장할 때 계약 정보와 무작위 값을 섞어 알아볼 수 없는 코드로 만들고, 겹치면 다시 만들어요. 한 번 정해지면 안 바뀌어서 광고주에게 보낸 링크가 안 깨져요. 낮은 구독형은 이 주소로 글을 만들지 않고 관리용 이름으로만 써요.</div></div>`)}</div>
+            <div class="muted" style="font-size:11px;margin-top:6px">처음 저장할 때 계약 정보와 무작위 값을 섞어 알아볼 수 없는 코드로 만들고, 겹치면 다시 만들어요. 한 번 정해지면 안 바뀌어서 광고주에게 보낸 링크가 안 깨져요. Basic·Standard 는 이 주소로 글을 만들지 않고 관리용 이름으로만 써요.</div></div>`)}</div>
         <div id="sps3">${sec(3, '상품', '＋ 상품 추가로 늘려요. ↑↓로 순서를 바꿔요', `<div class="full" id="spItems"></div>${w ? '<button type="button" class="btn full" id="spAddItem" style="border-style:dashed;justify-content:center">＋ 상품 추가</button>' : ''}`)}</div>
-        <div id="sps4">${sec(4, '소개 페이지', '높은 구독형일 때만 써요. 카드를 누르면 이 페이지가 열려요', `
+        <div id="sps4">${sec(4, '소개 페이지', 'Premium 일 때만 써요. 카드를 누르면 이 페이지가 열려요', `
           <label class="full">대표 이미지 주소 (https 또는 /assets/sponsor/파일)<input name="hero" value="${esc(s.hero)}"${dis}></label>
           <label class="full">요약 (페이지 위쪽 한 줄, 검색 결과 설명)<input name="description" maxlength="300" value="${esc(s.description)}"${dis}></label>
           <label class="full">소개<textarea name="intro" rows="4" maxlength="1200" style="width:100%"${dis}>${esc(s.intro)}</textarea></label>
@@ -775,7 +780,7 @@
           <div class="form" style="margin:0">
             <label>상품명 *<input data-k="name" value="${esc(it.name)}"${dis}></label>
             <label>가격 (원)<input data-k="price" type="number" min="0" step="100" value="${esc(it.price)}"${dis}></label>
-            <label class="full">구매 링크 * (https, 낮은 구독형은 상품을 누르면 여기로 바로 가요)<input data-k="url" value="${esc(it.url)}" placeholder="https://"${dis}></label>
+            <label class="full">구매 링크 * (https, Basic·Standard 는 상품을 누르면 여기로 바로 가요)<input data-k="url" value="${esc(it.url)}" placeholder="https://"${dis}></label>
             <label class="full">이미지 주소 (https 또는 /assets/sponsor/파일)<input data-k="image" value="${esc(it.image)}"${dis}></label>
             <label class="full">소개<textarea data-k="intro" rows="2" style="width:100%"${dis}>${esc(it.intro)}</textarea></label>
             <label class="full">요약 메모 (목록·카드에 한 줄)<input data-k="memo" maxlength="80" value="${esc(it.memo)}"${dis}></label>
@@ -790,6 +795,7 @@
         b.checks = Object.fromEntries(SP_CHECKS.map(([k]) => [k, !!(f['ck_' + k] && f['ck_' + k].checked)]));
         return b;
       };
+      const spOver = (b, id) => l.filter(x => x.id !== id && x.slot === b.slot && x.stage === 'publish' && spStatus(x)[0] !== '종료' && x.start <= b.end && b.start <= x.end);
       const check = b => {
         const t = SP_TIER[b.tier] || SP_TIER.basic, out = [];
         const miss = [['advertiser', '광고주'], ['start', '시작일'], ['end', '종료일'], ['slot', '카테고리'], ['title', '카드 제목']].filter(([k]) => !String(b[k] || '').trim()).map(x => x[1]);
@@ -799,8 +805,9 @@
         if (miss.length) out.push(['bad', '게시 승인하려면 필요해요: ' + miss.join(', ')]); else out.push(['ok', '필수 칸 다 채움']);
         if (readItems().filter(x => String(x.name || '').trim()).length > t[1]) out.push(['bad', `${t[0]}은 상품 ${t[1]}개까지예요`]);
         if (b.start && b.end && b.end < b.start) out.push(['bad', '종료일이 시작일보다 빨라요']);
-        if (b.slot && b.start && b.end && l.some(x => x.id !== s.id && x.slot === b.slot && x.stage === 'publish' && spStatus(x)[0] !== '종료' && x.start <= b.end && b.start <= x.end)) out.push(['bad', `같은 기간에 ${CAT[b.slot] || b.slot} 광고가 이미 있어요 (카테고리마다 한 칸)`]);
-        else if (b.slot) out.push(['ok', `같은 기간 ${CAT[b.slot] || b.slot} 광고 겹침 없음`]);
+        const over = b.slot && b.start && b.end ? spOver(b, s.id) : [];
+        if (over.length >= SP_SLOT_MAX) out.push(['bad', `${CAT[b.slot] || b.slot} 광고 칸이 이 기간에 꽉 찼어요 (${over.length}/${SP_SLOT_MAX}, 마감). 대기로 저장해 두세요`]);
+        else if (b.slot && b.start && b.end) out.push(['ok', `같은 기간 ${CAT[b.slot] || b.slot} 광고 ${over.length}/${SP_SLOT_MAX}개, 게시 가능`]);
         if (b.stage !== 'review' && !b.paid) out.push(['warn', '입금 전이에요 (게시는 가능)']);
         return out;
       };
@@ -842,6 +849,10 @@
         const t = SP_TIER[b.tier] || SP_TIER.basic, errs = [];
         if (readItems().filter(x => String(x.name || '').trim()).length > t[1]) errs.push(`${t[0]}은 상품 ${t[1]}개까지예요`);
         if (b.start && b.end && b.end < b.start) errs.push('종료일이 시작일보다 빨라요');
+        if (b.stage === 'publish' && b.slot && b.start && b.end && spOver(b, s.id).length >= SP_SLOT_MAX) { // 칸 마감 → 대기로 저장할지 묻기
+          if (!confirm(`${CAT[b.slot] || b.slot} 광고 칸이 이 기간에 ${SP_SLOT_MAX}개로 꽉 찼어요. 대기로 저장할까요? 자리가 나면 다시 열어서 게시 승인하면 돼요.`)) return;
+          b.stage = 'waiting';
+        }
         if (b.stage === 'publish') for (const [c, m] of check(b)) if (c === 'bad') errs.push(m);
         if (b.paid && !b.paid_at) b.paid_at = kday();
         if (errs.length) { $('#spErr').textContent = errs.join(' · '); $('#spErr').scrollIntoView({ block: 'center' }); return; }

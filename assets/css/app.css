@@ -550,7 +550,9 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 }
 
 /* ---------- 카테고리 광고 칸 (sponsor-slot.js, 2026-12-31) ---------- */
-.sp-slot { margin: 0 0 16px; }
+.sp-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.sp-slot { margin: 0; min-width: 0; }
+.sp-slot .sp-card { height: 100%; }
 .sp-card { display: block; width: 100%; text-align: left; font: inherit; color: inherit; text-decoration: none; cursor: pointer; padding: 16px 18px; border-radius: var(--r); background: color-mix(in srgb, #fff7e6 70%, var(--card)); border: 1.5px solid #f5c26b; transition: transform .3s var(--spring), box-shadow .3s; }
 .sp-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
 [data-theme="dark"] .sp-card { background: color-mix(in srgb, #3a2a0a 40%, var(--card)); border-color: #8a6420; }

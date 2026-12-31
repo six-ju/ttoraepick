@@ -222,13 +222,19 @@
       return { rows: inR.map(r => ({ ...r, is_demo: 0 })), byChannel, monthly, outClicks, approval: { gmv: rows.filter(r => r.channel === 'coupang').reduce((s, r) => s + (+r.gmv || 0), 0), goal: 150000 } };
     },
     '/api/admin/ads': async q => {
-      const days = +q.get('days') || 30, l = (await events(Date.now() - days * 864e5)).filter(e => e.t === 'ad_impression' || e.t === 'ad_click');
+      const days = +q.get('days') || 30, l = (await events(Date.now() - days * 864e5)).filter(e => (e.t === 'ad_impression' || e.t === 'ad_click') && !String(e.slot || '').startsWith('sp:')); // sp: = 스폰서 광고, 스폰서 화면에서 따로 셈
       const stats = Object.entries(groupBy(l, e => e.slot || 'etc')).map(([slot, x]) => ({ slot, impressions: cnt(x, e => e.t === 'ad_impression'), clicks: cnt(x, e => e.t === 'ad_click') }));
       const rev = (await col('revenue')).filter(r => r.channel === 'adsense').map(r => ({ date: r.date, commission: +r.commission || 0 }));
       return { ...(META.ads || {}), stats, adsenseRevenue: rev };
     },
     '/api/admin/org': async () => META.org || { roles: [], departments: [], staff: [], taskStats: [] },
     '/api/admin/tasks': () => tasksList(),
+    '/api/admin/sponsor-stats': async q => { // 스폰서 광고별 노출·클릭 (slot = 'sp:' + 주소 [+ ':' + 상품 순번])
+      const days = Math.min(400, +q.get('days') || 90), l = (await events(Date.now() - days * 864e5)).filter(e => (e.t === 'ad_impression' || e.t === 'ad_click') && String(e.slot || '').startsWith('sp:'));
+      const m = {};
+      for (const e of l) { const [, slug, item] = String(e.slot).split(':'); const r = m[slug] = m[slug] || { impressions: 0, clicks: 0, card: 0, items: {} }; if (e.t === 'ad_impression') r.impressions++; else { r.clicks++; if (item) r.items[item] = (r.items[item] || 0) + 1; else r.card++; } }
+      return { days, stats: m };
+    },
     '/api/admin/sponsors': async () => (await col('sponsors')).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))), // 스폰서(제휴) 계약·게시 관리 (owner 전용, 2026-12-31)
     '/api/admin/feedback': async () => (await col('feedback')).sort((a, b) => (a.at < b.at ? 1 : -1)),
     '/api/admin/settings': async () => META.settings || { settings: {}, system: {} },

@@ -153,6 +153,20 @@
   const full = p => ({ ...p, status: 'active', productUrl: p.go, affiliateUrl: /link\.coupang\.com/.test(p.go || '') ? p.go : null, score: p.score || 0, pinned: !!p.pinned });
   const SORT = { score: (a, b) => b.score - a.score, popular: (a, b) => Math.min(99, ...Object.values(a.ages || {})) - Math.min(99, ...Object.values(b.ages || {})) || b.score - a.score, price_asc: (a, b) => (a.price ?? 1e12) - (b.price ?? 1e12), review: (a, b) => (b.reviewCount || 0) - (a.reviewCount || 0), new: (a, b) => b.id - a.id };
 
+  // ---------- 스폰서(제휴) 저장 규칙 (2026-12-31) ----------
+  const SP_FIELDS = ['advertiser', 'agency', 'contact_name', 'contact_email', 'product', 'stage', 'amount', 'writing', 'pay_method', 'paid', 'paid_at', 'start', 'end', 'slug', 'title', 'description', 'body', 'memo', 'checks'];
+  const spPick = b => Object.fromEntries(SP_FIELDS.filter(k => k in b).map(k => [k, k === 'amount' ? Math.max(0, Math.round(+b[k] || 0)) : k === 'paid' ? !!b[k] : k === 'checks' ? (b[k] && typeof b[k] === 'object' ? b[k] : {}) : String(b[k] ?? '').slice(0, k === 'body' ? 60000 : 500)]));
+  const SP_SLUG = /^[a-z0-9][a-z0-9-]{2,59}$/, SP_DAY = /^\d{4}-\d{2}-\d{2}$/;
+  /** 게시 승인 + 필요한 칸이 다 있으면 공개 칸에 복사, 아니면 공개 칸에서 지움. 주소를 바꾸면 예전 주소 공개 칸도 지움 */
+  async function spMirror(db, fl, id, x, prev = {}) {
+    const ok = x.stage === 'publish' && SP_SLUG.test(x.slug || '') && x.title && x.advertiser && SP_DAY.test(x.start || '') && SP_DAY.test(x.end || '') && x.end >= x.start && String(x.body || '').trim();
+    const old = prev.pub_slug || x.pub_slug || '';
+    if (old && (!ok || old !== x.slug)) await fl.deleteDoc(fl.doc(db, 'sponsored', old));
+    if (ok) await fl.setDoc(fl.doc(db, 'sponsored', x.slug), { title: x.title, description: x.description || '', advertiser: x.advertiser, start: x.start, end: x.end, body: x.body, updated: x.updated_at.slice(0, 10) });
+    const pub = ok ? x.slug : '';
+    if (pub !== (x.pub_slug || '')) await fl.updateDoc(fl.doc(db, 'admin', 'main', 'sponsors', id), { pub_slug: pub });
+  }
+
   async function audit(action, target, detail) {
     try { const { db, fl, auth } = await fb(); await fl.addDoc(fl.collection(db, 'admin', 'main', 'logs'), { action, target: String(target ?? ''), detail: typeof detail === 'string' ? detail : JSON.stringify(detail ?? ''), name: auth.currentUser?.displayName || '', email: auth.currentUser?.email || '', created_at: new Date().toISOString() }); } catch { /* 무시 */ }
   }
@@ -213,6 +227,7 @@
     },
     '/api/admin/org': async () => META.org || { roles: [], departments: [], staff: [], taskStats: [] },
     '/api/admin/tasks': () => tasksList(),
+    '/api/admin/sponsors': async () => (await col('sponsors')).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))), // 스폰서(제휴) 계약·게시 관리 (owner 전용, 2026-12-31)
     '/api/admin/feedback': async () => (await col('feedback')).sort((a, b) => (a.at < b.at ? 1 : -1)),
     '/api/admin/settings': async () => META.settings || { settings: {}, system: {} },
     '/api/admin/logs': async () => (await col('logs')).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, 200),
@@ -235,6 +250,24 @@
       }
       mm = m.match(/^\/api\/admin\/revenue\/([^/]+)$/);
       if (mm && method === 'DELETE') { await fl.deleteDoc(fl.doc(db, 'admin', 'main', 'revenue', mm[1])); audit('revenue_delete', mm[1]); return { ok: true }; }
+      // 스폰서(제휴): 계약·금액·연락처는 admin/main/sponsors (owner 전용). '게시 승인'한 글의 공개 칸(제목·본문·기간·광고주)만
+      // sponsored/{slug} 에 복사 → 하루 2번 빌드가 읽어 기간 안에만 사이트에 올림 (server/scripts/fetch-sponsored.js)
+      if (m === '/api/admin/sponsors' && method === 'POST') {
+        const now = new Date().toISOString(), x = { stage: 'review', ...spPick(body), created_at: now, updated_at: now };
+        const r = await fl.addDoc(fl.collection(db, 'admin', 'main', 'sponsors'), x);
+        await spMirror(db, fl, r.id, x); audit('sponsor_create', r.id, x.advertiser); return { ok: true, id: r.id };
+      }
+      mm = m.match(/^\/api\/admin\/sponsors\/([^/]+)$/);
+      if (mm && method === 'PATCH') {
+        const ref = fl.doc(db, 'admin', 'main', 'sponsors', mm[1]), cur = (await fl.getDoc(ref)).data() || {};
+        const x = { ...cur, ...spPick(body), updated_at: new Date().toISOString() };
+        await fl.setDoc(ref, x); await spMirror(db, fl, mm[1], x, cur); audit('sponsor_update', mm[1], x.stage); return { ok: true };
+      }
+      if (mm && method === 'DELETE') {
+        const ref = fl.doc(db, 'admin', 'main', 'sponsors', mm[1]), cur = (await fl.getDoc(ref)).data() || {};
+        if (cur.pub_slug) await fl.deleteDoc(fl.doc(db, 'sponsored', cur.pub_slug));
+        await fl.deleteDoc(ref); audit('sponsor_delete', mm[1]); return { ok: true };
+      }
       throw new Error('정적 사이트에서는 지원하지 않는 기능이에요 (업무·피드백·수익만 저장 가능)');
     },
   };

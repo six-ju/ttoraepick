@@ -159,6 +159,7 @@
     { id: 'collectors', ic: '🤖', t: '데이터 수집기', perm: 'collectors' },
     { g: '수익' },
     { id: 'revenue', ic: '💰', t: '제휴 수익', perm: 'revenue' },
+    { id: 'sponsors', ic: '🤝', t: '스폰서', perm: 'revenue' },
     { id: 'ads', ic: '📢', t: '광고 관리', perm: 'ads' },
     { id: 'adinsight', ic: '📈', t: '애드핏 정산·분석', perm: 'ads' },
     { g: '조직 / 운영' },
@@ -182,7 +183,7 @@
     const v = $('#view');
     v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
     v.innerHTML = '<div class="grid g4"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div><div class="skel" style="height:300px"></div>';
-    try { await VIEWS[pg.id](v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">⚠️ ${esc(e.message)}</div>`; }
+    try { await VIEWS[pg.id](v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">⚠️ ${esc(e.message)}</div>`; }
     if (STATIC && STATIC.__fb && RO_NOTE[pg.id]) v.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:12px;border-left:4px solid #f5a623"><b>🔒 조회만 가능해요</b> · 정적 사이트에서는 ${RO_NOTE[pg.id]} 기능이 막혀 있어요. 필요하면 업무 보드에 적어 주세요.</div>`);
   }
   addEventListener('hashchange', route);
@@ -599,6 +600,160 @@
         const r = await POST('/api/admin/revenue', { rows }); toast(`${r.n}행 반영`); closeDrawer(); VIEWS.revenue(v);
       };
     };
+  };
+
+  // ---------- 스폰서(제휴) (2026-12-31) ----------
+  // 계약·금액·입금은 사장님만 보는 칸에, '게시 승인'한 글만 공개 칸에 저장 → 하루 2번(오전 7시·오후 6시 전후) 빌드가 기간 안에만 글을 올리고 끝나면 내림
+  // 운영 기준: docs/11_스폰서_콘텐츠_운영.md
+  const SP_STAGE = { review: '검토 중', confirmed: '진행 확정', publish: '게시 승인', stopped: '중단' };
+  const SP_CHECKS = [['brand', '광고주 브랜드와 소개할 제품'], ['budget', '예산 범위'], ['guide', '콘텐츠 가이드 (주제·꼭 넣을 내용·금지 표현·분량·이미지)'], ['facts', '사실 관계 문구 확인 주체 (사전 심의 품목이면 심의 완료 문구)'], ['dates', '희망 발행일과 마감일'], ['links', '넣을 링크 주소와 개수 (최대 3개)'], ['others', '다른 브랜드와 함께 소개 가능 여부'], ['reuse', '2차 활용 계획'], ['report', '결과 보고 필요 여부'], ['contract', '계약 방식 (계약서·발주서·메일)'], ['payment', '지급 방식 (세금계산서·원천징수·지급 시점)']];
+  const SP_TEMPLATE = `안녕하세요 {담당자}님,
+
+또래픽 운영자입니다. 제휴 콘텐츠 문의 주셔서 감사합니다. 또래픽은 아래 기준에 맞는 경우 제휴 콘텐츠를 진행하고 있어, 기준과 확인이 필요한 사항을 함께 정리해 드립니다.
+
+[또래픽 제휴 콘텐츠 기준]
+1. 게시 형태: 또래픽 가이드 글 1편으로 발행합니다. 순위 페이지와 홈 상단에는 넣지 않습니다.
+2. 광고 표기: 글 제목 앞에 [광고]를 붙이고, 본문 첫머리에 경제적 이해관계 표기 문구를 넣습니다.
+3. 링크: 본문의 제품 링크는 모두 rel="sponsored nofollow"로 처리하며, 최대 3개까지 넣습니다.
+4. 작성: 주신 가이드를 바탕으로 또래픽이 직접 작성합니다. 발행 전 검토 1회와 발행 후 수정 1회가 포함됩니다.
+5. 내용 확인: 제품의 효능, 성능 등 사실 관계 문구는 귀사에서 확인해 주신 표현만 사용합니다. 사전 심의가 필요한 품목이라면 심의를 마친 문구로 받겠습니다.
+6. 게시 기간: 발행일로부터 3개월 유지가 기본이며, 연장은 별도로 협의합니다. 기간이 끝나면 글을 내립니다.
+7. 제작 기간: 가이드와 자료를 받은 뒤 5일 안팎입니다.
+8. 비용 지급: 발행 후 7일 안에 지급해 주시는 것을 기본으로 합니다.
+
+[확인 부탁드릴 사항]
+1. 광고주 브랜드명과 소개할 제품(품목, 개수)
+2. 이번 캠페인에서 생각하시는 예산 범위
+3. 콘텐츠 가이드(주제, 꼭 들어갈 내용, 쓰면 안 되는 표현, 분량, 이미지 제공 여부)
+4. 희망 발행일과 마감일
+5. 본문에 넣을 링크 주소와 개수
+6. 다른 브랜드 제품과 함께 소개해도 되는지 여부
+7. 콘텐츠 2차 활용 계획 여부
+8. 게시 후 결과 보고(조회수, 클릭 수) 필요 여부
+9. 진행 방식(계약서, 발주서, 메일 확인 중 어느 쪽인지)
+10. 지급 방식(세금계산서 필요 여부, 원천징수 비율)
+
+위 내용을 받아 보고 작업 범위에 맞춰 단가를 제안드리겠습니다.
+
+감사합니다.
+또래픽 운영자 드림`;
+  const kday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const spLeft = s => Math.round((Date.parse(s.end + 'T00:00:00Z') - Date.parse(kday() + 'T00:00:00Z')) / 864e5);
+  /** [표시 이름, 태그 색, 정렬 순서] */
+  function spStatus(s) {
+    if (s.stage === 'stopped') return ['중단', '', 6];
+    if (s.stage !== 'publish') return [SP_STAGE[s.stage] || '검토 중', '', s.stage === 'confirmed' ? 2 : 3];
+    if (!s.pub_slug) return ['게시 정보 부족', 'bad', 0];
+    const t = kday();
+    if (t < s.start) return ['게시 예약', '', 1];
+    if (t > s.end) return ['종료', '', 5];
+    return spLeft(s) <= 7 ? ['종료 임박', 'warn', 0] : ['게시 중', 'ok', 0];
+  }
+  const addMonths = (d, n) => { const t = new Date(d + 'T00:00:00Z'); const day = t.getUTCDate(); t.setUTCMonth(t.getUTCMonth() + n); if (t.getUTCDate() !== day) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
+  const linkCount = b => (String(b || "").match(/https?:\/\//g) || []).length;
+
+  async function sponsorCard(v) { // 대시보드 맨 위 한 줄 (게시 중·예약·미입금이 있을 때만)
+    let l; try { l = await GET('/api/admin/sponsors'); } catch { return; }
+    if (!v.isConnected) return;
+    const live = l.filter(s => ['게시 중', '종료 임박'].includes(spStatus(s)[0])), soon = live.map(spLeft).sort((a, b) => a - b)[0];
+    const unpaid = l.filter(s => s.stage !== 'stopped' && s.stage !== 'review' && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
+    const plan = l.filter(s => spStatus(s)[0] === '게시 예약').length;
+    if (!live.length && !plan && !unpaid) return;
+    v.insertAdjacentHTML('afterbegin', `<a class="card" href="#/sponsors" style="display:block;margin-bottom:14px;text-decoration:none;border-left:4px solid var(--brand)"><b>🤝 스폰서</b> · 게시 중 ${live.length}건${live.length ? ` · 가장 빠른 종료 D-${soon}` : ''}${plan ? ` · 게시 예약 ${plan}건` : ''} · 미입금 ${won(unpaid)}</a>`);
+  }
+
+  VIEWS.sponsors = async v => {
+    const l = await GET('/api/admin/sponsors'), w = canW('revenue');
+    l.sort((a, b) => spStatus(a)[2] - spStatus(b)[2] || String(a.end || '9').localeCompare(String(b.end || '9')));
+    const st = l.map(spStatus), live = l.filter((s, i) => ['게시 중', '종료 임박'].includes(st[i][0]));
+    const unpaid = l.filter(s => s.stage !== 'stopped' && s.stage !== 'review' && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
+    const year = kday().slice(0, 4), paidY = l.filter(s => s.paid && String(s.paid_at || '').startsWith(year)).reduce((t, s) => t + (+s.amount || 0), 0);
+    const soon = live.map(spLeft).sort((a, b) => a - b)[0];
+    const dupSlug = new Set(l.map(s => s.slug).filter((x, i, a) => x && a.indexOf(x) !== i));
+    const bar = s => { if (!s.start || !s.end) return ''; const all = Math.max(1, (Date.parse(s.end) - Date.parse(s.start)) / 864e5 + 1), gone = Math.min(all, Math.max(0, (Date.parse(kday()) - Date.parse(s.start)) / 864e5 + 1)); return `<div class="prog" style="height:8px;margin-top:4px"><i style="width:${(gone / all * 100).toFixed(0)}%"></i></div>`; };
+    v.innerHTML = `<div class="grid g4 kpis">
+        <div class="card kpi accent"><div class="lb">📌 게시 중</div><div class="v">${live.length}건</div><span class="d flat">${live.length ? `가장 빠른 종료 D-${soon}` : '지금 올라간 스폰서 글 없음'}</span></div>
+        <div class="card kpi"><div class="lb">🗓 게시 예약</div><div class="v">${st.filter(x => x[0] === '게시 예약').length}건</div></div>
+        <div class="card kpi"><div class="lb">⏳ 미입금</div><div class="v">${won(unpaid)}</div><span class="d flat">진행 확정 이후 건 기준</span></div>
+        <div class="card kpi"><div class="lb">💰 ${year}년 입금 합계</div><div class="v">${won(paidY)}</div></div>
+      </div>
+      <div class="card"><h3>🤝 스폰서 목록 ${w ? '<button class="btn sm primary" id="spAdd" style="margin-left:10px">＋ 스폰서 추가</button>' : ''} <button class="btn sm" id="spTpl" style="margin-left:6px">📋 회신 양식 복사</button></h3>
+        <p class="muted" style="margin:0 0 10px">게시 승인한 글은 다음 자동 업데이트(오전 7시·오후 6시 전후)에 사이트에 올라가고, 종료일 다음 업데이트에 자동으로 내려가요. 금액·연락처는 사장님만 볼 수 있어요.</p>
+        <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
+        ${l.length ? l.map((s, i) => `<tr><td><b>${esc(s.advertiser || '(광고주 미정)')}</b>${s.agency ? `<br><span class="muted">${esc(s.agency)}</span>` : ''}</td>
+          <td>${esc(s.title || '-')}${s.slug ? `<br><code>/guide/${esc(s.slug)}.html</code>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}` : ''}</td>
+          <td><span class="tag ${st[i][1]}">${st[i][0]}</span></td>
+          <td>${s.start && s.end ? `${esc(s.start)} ~ ${esc(s.end)}${bar(s)}` : '-'}</td>
+          <td class="num">${s.end && ['게시 중', '종료 임박', '게시 예약'].includes(st[i][0]) ? 'D-' + spLeft(s) : '-'}</td>
+          <td class="num">${s.amount ? won(s.amount) : '-'}</td>
+          <td>${s.paid ? `<span class="tag ok">입금 ${esc(s.paid_at || '')}</span>` : s.stage === 'review' || s.stage === 'stopped' ? '-' : '<span class="tag warn">미입금</span>'}</td>
+          <td style="white-space:nowrap">${['게시 중', '종료 임박'].includes(st[i][0]) ? `<a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="8" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
+        </tbody></table></div></div>`;
+    $('#spTpl').onclick = async () => {
+      try { await navigator.clipboard.writeText(SP_TEMPLATE); toast('회신 양식을 복사했어요. {담당자}만 바꿔서 쓰세요'); }
+      catch { openDrawer(`<h2>회신 양식</h2><p class="muted">복사가 막혀 있어요. 아래를 직접 복사하세요.</p><textarea rows="24" style="width:100%">${esc(SP_TEMPLATE)}</textarea>`); }
+    };
+    const open = s => {
+      s = s || { stage: 'review', checks: {} };
+      const ck = s.checks || {}, dis = w ? '' : ' disabled';
+      openDrawer(`<h2>${s.id ? '스폰서 수정' : '스폰서 추가'}</h2>
+        <form class="form" id="spf">
+          <div class="full muted" style="font-weight:700">계약</div>
+          <label>광고주 (글에 표시돼요)<input name="advertiser" maxlength="60" value="${esc(s.advertiser)}" placeholder="브랜드명"${dis}></label>
+          <label>대행사<input name="agency" value="${esc(s.agency)}" placeholder="예: TMCK"${dis}></label>
+          <label>담당자<input name="contact_name" value="${esc(s.contact_name)}"${dis}></label>
+          <label>담당자 메일<input name="contact_email" type="email" value="${esc(s.contact_email)}"${dis}></label>
+          <label class="full">소개할 제품<input name="product" value="${esc(s.product)}"${dis}></label>
+          <label>단계<select name="stage"${dis}>${Object.entries(SP_STAGE).map(([k, t]) => `<option value="${k}"${s.stage === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label>작성<select name="writing"${dis}><option value="ours"${s.writing !== 'theirs' ? ' selected' : ''}>또래픽이 작성</option><option value="theirs"${s.writing === 'theirs' ? ' selected' : ''}>원고 받음</option></select></label>
+          <label>금액 (원)<input name="amount" type="number" min="0" step="1000" value="${esc(s.amount || '')}"${dis}></label>
+          <label>지급 방식<input name="pay_method" value="${esc(s.pay_method)}" placeholder="예: 발행 후 7일, 원천징수 3.3%"${dis}></label>
+          <label class="aido"><input type="checkbox" name="paid"${s.paid ? ' checked' : ''}${dis}> 입금 받음</label>
+          <label>입금일<input name="paid_at" type="date" value="${esc(s.paid_at)}"${dis}></label>
+          <div class="full muted" style="font-weight:700;margin-top:6px">문의 확인 (회신 양식의 확인 요청)</div>
+          ${SP_CHECKS.map(([k, t]) => `<label class="aido full"><input type="checkbox" name="ck_${k}"${ck[k] ? ' checked' : ''}${dis}> ${esc(t)}</label>`).join('')}
+          <div class="full muted" style="font-weight:700;margin-top:6px">게시 (단계가 '게시 승인'일 때만 사이트에 올라가요)</div>
+          <label class="full">주소 (영문 소문자·숫자·-)<input name="slug" pattern="[a-z0-9][a-z0-9\\-]{2,59}" value="${esc(s.slug)}" placeholder="seollal-gift-2027"${dis}></label>
+          <label>시작일<input name="start" type="date" value="${esc(s.start)}"${dis}></label>
+          <label>종료일 <span class="muted">(이날까지 보여요)</span><input name="end" type="date" value="${esc(s.end)}"${dis}></label>
+          ${w ? '<div class="full row"><button type="button" class="btn sm" id="sp3m">시작일 + 3개월로 종료일 채우기</button></div>' : ''}
+          <label class="full">제목 (앞에 [광고]가 자동으로 붙어요)<input name="title" maxlength="120" value="${esc(s.title)}"${dis}></label>
+          <label class="full">요약 (검색 결과 설명)<input name="description" maxlength="300" value="${esc(s.description)}"${dis}></label>
+          <label class="full">본문 (마크다운: ## 소제목, - 목록, **굵게**, [글자](주소). 바깥 링크는 자동으로 sponsored)<textarea name="body" rows="14" style="width:100%"${dis}>${esc(s.body)}</textarea></label>
+          <label class="full">메모<textarea name="memo" rows="3" style="width:100%"${dis}>${esc(s.memo)}</textarea></label>
+          <p class="full err" id="spErr"></p>
+          ${w ? `<div class="full row"><button class="btn primary">저장</button>${s.id ? '<button type="button" class="btn danger" id="spDel" style="margin-left:auto">삭제</button>' : ''}</div>` : ''}
+        </form>`);
+      if (!w) return;
+      const f = $('#spf');
+      $('#sp3m').onclick = () => { if (!f.start.value) { $('#spErr').textContent = '시작일을 먼저 넣어 주세요'; return; } f.end.value = addMonths(f.start.value, 3); };
+      f.onsubmit = async e => {
+        e.preventDefault();
+        const fd = new FormData(f), b = Object.fromEntries([...fd].filter(([k]) => !k.startsWith('ck_')));
+        b.paid = f.paid.checked; b.amount = +b.amount || 0;
+        b.checks = Object.fromEntries(SP_CHECKS.map(([k]) => [k, !!f['ck_' + k].checked]));
+        const errs = [];
+        if (b.slug && !/^[a-z0-9][a-z0-9-]{2,59}$/.test(b.slug)) errs.push('주소는 영문 소문자·숫자·-로 3~60자');
+        if (b.start && b.end && b.end < b.start) errs.push('종료일이 시작일보다 빨라요');
+        if (b.stage === 'publish') { const miss = [['advertiser', '광고주'], ['slug', '주소'], ['start', '시작일'], ['end', '종료일'], ['title', '제목'], ['body', '본문']].filter(([k]) => !String(b[k] || '').trim()).map(x => x[1]); if (miss.length) errs.push('게시 승인하려면 필요해요: ' + miss.join(', ')); }
+        if (l.some(x => x.id !== s.id && x.slug && x.slug === b.slug)) errs.push('다른 스폰서가 같은 주소를 쓰고 있어요');
+        if (b.paid && !b.paid_at) b.paid_at = kday();
+        if (errs.length) { $('#spErr').textContent = errs.join(' · '); return; }
+        if (linkCount(b.body) > 3 && !confirm('본문 링크가 3개를 넘어요. 운영 기준은 최대 3개예요. 그래도 저장할까요?')) return;
+        if (b.stage === 'publish' && s.stage !== 'publish' && !confirm(`'${b.title}'을(를) ${b.start}~${b.end}에 게시하도록 승인할까요? 다음 자동 업데이트부터 반영돼요.`)) return;
+        try {
+          s.id ? await PATCH('/api/admin/sponsors/' + s.id, b) : await POST('/api/admin/sponsors', b);
+          if (b.paid && b.amount) { // 제휴 수익 화면에도 한 줄 (같은 날 들어온 스폰서 입금은 합쳐서)
+            const all = (await GET('/api/admin/sponsors')).filter(x => x.paid && x.paid_at === b.paid_at);
+            await POST('/api/admin/revenue', { date: b.paid_at, channel: 'sponsor', commission: all.reduce((t, x) => t + (+x.amount || 0), 0), imported_from: 'sponsor' }).catch(() => {});
+          }
+          toast('저장했어요'); closeDrawer(); VIEWS.sponsors(v);
+        } catch (err) { $('#spErr').textContent = '저장 실패: ' + err.message + (/permission|권한/i.test(err.message) ? ' (Firestore 보안 규칙에 sponsored 칸이 아직 없어요. docs/11_스폰서_콘텐츠_운영.md 참고)' : ''); }
+      };
+      $('#spDel') && ($('#spDel').onclick = async () => { if (!confirm('이 스폰서를 지울까요? 게시 중이면 다음 업데이트에 글이 빠져요.')) return; await DEL('/api/admin/sponsors/' + s.id); closeDrawer(); VIEWS.sponsors(v); });
+    };
+    w && ($('#spAdd').onclick = () => open());
+    $$('[data-sped]', v).forEach(b => b.onclick = () => open(l.find(x => x.id === b.dataset.sped)));
   };
 
   VIEWS.ads = async v => {

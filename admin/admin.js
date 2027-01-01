@@ -757,13 +757,13 @@
             <div class="muted" style="font-size:12px;margin-top:8px">처음 저장할 때 계약 정보와 무작위 값을 섞어 알아볼 수 없는 코드로 만들고, 겹치면 다시 만들어요. 한 번 정해지면 안 바뀌어서 광고주에게 보낸 링크가 안 깨져요. 모든 등급에 이 주소로 검색용 상품 페이지가 생겨요.</div></div>`)}</div>
         <div id="sps3">${sec(3, '상품', '＋ 상품 추가로 늘려요. ↑↓로 순서를 바꿔요', `<div class="full" id="spItems"></div>${w ? '<button type="button" class="btn full" id="spAddItem" style="border-style:dashed;justify-content:center">＋ 상품 추가</button>' : ''}`)}</div>
         <div id="sps4">${sec(4, '검색용 상품 페이지', '모든 등급에 만들어져요. 구글·네이버·AI 검색이 읽는 페이지예요. 흐린 칸은 Premium 만 써요', `
-          <label class="full sp-high">대표 이미지 주소 (https 또는 /assets/sponsor/파일)<input name="hero" value="${esc(s.hero)}"${dis}></label>
-          <label class="full">요약 (페이지 위쪽 한 줄, 검색 결과 설명)<input name="description" maxlength="300" value="${esc(s.description)}"${dis}></label>
-          <label class="full">소개 (150자 이상. 실제로 확인한 내용, 누구에게 맞는지)<textarea name="intro" rows="4" maxlength="1200" style="width:100%"${dis}>${esc(s.intro)}</textarea></label>
-          <label class="full sp-high">사진 (한 줄에 주소 하나, 6장까지. 소개 아래에 들어가요)<textarea name="photos" rows="3" style="width:100%"${dis}>${esc(s.photos)}</textarea></label>
-          <label class="full">고를 때 볼 점 (한 줄에 하나)<textarea name="points" rows="3" style="width:100%"${dis}>${esc(s.points)}</textarea></label>
-          <label class="full">주의할 점 (한 줄에 하나)<textarea name="cautions" rows="2" style="width:100%"${dis}>${esc(s.cautions)}</textarea></label>
-          <label class="full">질문과 답 (한 줄에 '질문 | 답'. 실제로 받은 질문만. Basic 3개, Standard 5개, Premium 10개)<textarea name="faq" rows="3" maxlength="2000" style="width:100%"${dis}>${esc(s.faq)}</textarea></label>
+          <label class="full sp-high">대표 이미지 주소 (https 또는 /assets/sponsor/파일)<input name="hero" value="${esc(s.hero)}" placeholder="https://브랜드.com/대표사진.jpg (가로로 긴 사진)"${dis}></label>
+          <label class="full">요약 (페이지 위쪽 한 줄, 검색 결과 설명)<input name="description" maxlength="300" value="${esc(s.description)}" placeholder="예: 60대 부모님께 드리기 좋은 홍삼 스틱이에요. 하루 섭취량과 한 달 비용을 정리했어요. (30~80자)"${dis}></label>
+          <label class="full">소개 (150자 이상. 실제로 확인한 내용, 누구에게 맞는지)<textarea name="intro" rows="4" maxlength="1200" style="width:100%" placeholder="무엇인지 → 누구에게 맞는지 → 직접 확인한 점 순서로 3~5문장. 예: 물 없이 바로 먹는 스틱형 홍삼이에요. 알약을 삼키기 어려운 분에게 맞아요. 한 상자에 30개라 한 달 분량이에요."${dis}>${esc(s.intro)}</textarea></label>
+          <label class="full sp-high">사진 (한 줄에 주소 하나, 6장까지. 소개 아래에 들어가요)<textarea name="photos" rows="3" style="width:100%" placeholder="https://브랜드.com/사진1.jpg&#10;https://브랜드.com/사진2.jpg"${dis}>${esc(s.photos)}</textarea></label>
+          <label class="full">고를 때 볼 점 (한 줄에 하나)<textarea name="points" rows="3" style="width:100%" placeholder="하루에 몇 포 먹는지&#10;한 포에 든 홍삼 농축액 양"${dis}>${esc(s.points)}</textarea></label>
+          <label class="full">주의할 점 (한 줄에 하나)<textarea name="cautions" rows="2" style="width:100%" placeholder="약을 드시는 분은 먼저 의사와 상의하세요"${dis}>${esc(s.cautions)}</textarea></label>
+          <label class="full">질문과 답 (한 줄에 '질문 | 답'. 실제로 받은 질문만. Basic 3개, Standard 5개, Premium 10개)<textarea name="faq" rows="3" maxlength="2000" style="width:100%" placeholder="선물 포장이 되나요? | 네, 쇼핑백을 함께 보내드려요&#10;유통기한은요? | 만든 날부터 24개월이에요"${dis}>${esc(s.faq)}</textarea></label>
           <details class="full sp-high"><summary class="muted" style="cursor:pointer">추가 본문 (선택, 마크다운)</summary><textarea name="body" rows="8" style="width:100%"${dis}>${esc(s.body)}</textarea><div class="muted" style="font-size:12px">## 소제목, - 목록, **굵게**, [글자](주소). 바깥 링크는 자동으로 광고 링크(sponsored)</div></details>`)}</div>
         <div id="sps5">${sec(5, '미리보기하고 게시', '저장하지 않아도 입력한 대로 바뀌어요. 실제 사이트에는 안 나가요', `<div class="full" id="spPrev"></div><div class="full" id="spCheck"></div><label class="full">메모 (사장님만)<textarea name="memo" rows="2" style="width:100%"${dis}>${esc(s.memo)}</textarea></label>`)}</div>
         <p class="err" id="spErr"></p>
@@ -779,18 +779,18 @@
         $('#spItems').innerHTML = items.map((it, i) => { const im = spImg(it.image); return `<div class="sp-item" style="display:grid;grid-template-columns:96px 1fr auto;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:0 0 8px${i >= max ? ';opacity:.45' : ''}">
           <div><div class="muted" style="font-size:12px;font-weight:700;margin-bottom:8px">${i + 1}번${i >= max ? ' (넘침)' : ''}</div><div class="sp-thumb" style="width:96px;height:96px;border-radius:8px;background:var(--chip) center/cover no-repeat${im ? `;background-image:url('${esc(im)}')` : ''};display:grid;place-items:center;font-size:12px;color:var(--ink3)">${im ? '' : '이미지 주소<br>넣으면 보여요'}</div></div>
           <div class="form" style="margin:0">
-            <label>상품명 *<input data-k="name" value="${esc(it.name)}"${dis}></label>
-            <label>가격 (원)<input data-k="price" type="number" min="0" step="100" value="${esc(it.price)}"${dis}></label>
+            <label>상품명 *<input data-k="name" value="${esc(it.name)}" placeholder="예: 브랜드A 홍삼 스틱 30포"${dis}></label>
+            <label>가격 (원)<input data-k="price" type="number" min="0" step="100" value="${esc(it.price)}" placeholder="39000 (숫자만, 할인 전 판매가)"${dis}></label>
             <label class="full">구매 링크 * (https, Basic·Standard 는 상품을 누르면 여기로 바로 가요)<input data-k="url" value="${esc(it.url)}" placeholder="https://"${dis}></label>
-            <label class="full">이미지 주소 (https 또는 /assets/sponsor/파일)<input data-k="image" value="${esc(it.image)}"${dis}></label>
-            <label class="full">소개<textarea data-k="intro" rows="2" style="width:100%"${dis}>${esc(it.intro)}</textarea></label>
-            <label class="full">요약 메모 (목록·카드에 한 줄)<input data-k="memo" maxlength="80" value="${esc(it.memo)}"${dis}></label>
+            <label class="full">이미지 주소 (https 또는 /assets/sponsor/파일)<input data-k="image" value="${esc(it.image)}" placeholder="https://브랜드.com/상품.jpg (정사각형)"${dis}></label>
+            <label class="full">소개<textarea data-k="intro" rows="2" style="width:100%" placeholder="이 상품만의 특징 1~2문장"${dis}>${esc(it.intro)}</textarea></label>
+            <label class="full">요약 메모 (목록·카드에 한 줄)<input data-k="memo" maxlength="80" value="${esc(it.memo)}" placeholder="예: 물 없이 먹는 한 달 분량"${dis}></label>
             <label>모델명·규격<input data-k="model" maxlength="80" value="${esc(it.model)}" placeholder="예: A-100, 60정 2병"${dis}></label>
             <label>가격 확인한 날<input data-k="checked" type="date" value="${esc(it.checked)}"${dis}></label>
             <details class="full"${it.deal_off || it.others ? ' open' : ''}><summary class="muted" style="cursor:pointer">할인·가격 비교 (받은 것이 있을 때만)</summary><div class="form" style="margin:8px 0 0">
-              <label>또래픽 링크 할인 금액 (원)<input data-k="deal_off" type="number" min="0" step="100" value="${esc(it.deal_off)}"${dis}></label>
+              <label>또래픽 링크 할인 금액 (원)<input data-k="deal_off" type="number" min="0" step="100" value="${esc(it.deal_off)}" placeholder="3000 (깎아 주는 금액)"${dis}></label>
               <label>할인 마지막 날<input data-k="deal_until" type="date" value="${esc(it.deal_until)}"${dis}></label>
-              <label>쿠폰 코드<input data-k="deal_code" maxlength="30" value="${esc(it.deal_code)}"${dis}></label>
+              <label>쿠폰 코드<input data-k="deal_code" maxlength="30" value="${esc(it.deal_code)}" placeholder="예: TTORAE3000 (없으면 비워요)"${dis}></label>
               <label class="full">다른 판매처 가격 (한 줄에 '판매처 | 가격', 2곳 이상, 모두 배송비 포함 같은 상품)<textarea data-k="others" rows="3" style="width:100%" placeholder="쿠팡 | 39000&#10;네이버쇼핑 | 38500"${dis}>${esc(it.others)}</textarea></label>
             </div></details>
             <div class="muted full" style="font-size:12px" data-claim></div>

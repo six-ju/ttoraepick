@@ -230,7 +230,11 @@
     '/api/admin/org': async () => META.org || { roles: [], departments: [], staff: [], taskStats: [] },
     '/api/admin/tasks': () => tasksList(),
     '/api/admin/sponsor-stats': async q => { // 스폰서 광고별 노출·클릭 (slot = 'sp:' + 주소 [+ ':' + 상품 순번])
-      const days = Math.min(400, +q.get('days') || 90), m = window.TPSlot.stats(await events(Date.now() - days * 864e5)); // 카드 노출·클릭, 상품 페이지 방문·구매 클릭, 유입 경로
+      const days = Math.min(400, +q.get('days') || 90), since = Date.now() - days * 864e5;
+      // 스폰서 기록(slot 이 'sp:' 로 시작)만 읽음. 전체 기록을 읽으면 Firestore 무료 읽기 한도(하루 5만 건)를 금방 넘김 (2027-01-02)
+      const { db, fl } = await fb();
+      const snap = await fl.getDocs(fl.query(fl.collection(db, 'events'), fl.where('slot', '>=', 'sp:'), fl.where('slot', '<', 'sp;'), fl.limit(10000)));
+      const m = window.TPSlot.stats(snap.docs.map(d => d.data()).filter(e => !e.ts || e.ts.toMillis() >= since)); // 카드 노출·클릭, 상품 페이지 방문·구매 클릭, 유입 경로
       return { days, stats: m };
     },
     '/api/admin/sponsors': async () => (await col('sponsors')).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))), // 스폰서(제휴) 계약·게시 관리 (owner 전용, 2026-12-31)

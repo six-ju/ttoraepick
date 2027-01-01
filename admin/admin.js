@@ -182,7 +182,7 @@
     const v = $('#view');
     v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
     v.innerHTML = '<div class="grid g4"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div><div class="skel" style="height:300px"></div>';
-    try { await VIEWS[pg.id](v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+    try { await VIEWS[pg.id](v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">${/quota/i.test(e.message) ? '오늘 Firebase 무료 읽기 한도를 다 썼어요. 한국 시간 오후 4~5시에 다시 채워져요.' : esc(e.message)}</div>`; }
     if (STATIC && STATIC.__fb && RO_NOTE[pg.id]) v.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:12px;border-left:2px solid var(--warn)"><b>조회만 가능해요</b> · 정적 사이트에서는 ${RO_NOTE[pg.id]} 기능이 막혀 있어요. 필요하면 업무 보드에 적어 주세요.</div>`);
   }
   addEventListener('hashchange', route);
@@ -686,7 +686,7 @@
   }
 
   VIEWS.sponsors = async v => {
-    const [l, ss] = await Promise.all([GET('/api/admin/sponsors'), GET('/api/admin/sponsor-stats?days=90').catch(() => ({ stats: {} }))]), w = canW('revenue');
+    const [l, ss] = await Promise.all([GET('/api/admin/sponsors'), GET('/api/admin/sponsor-stats?days=90').catch(e => ({ stats: {}, err: e.message }))]), w = canW('revenue');
     const spSt = x => (ss.stats || {})[x.slug] || { impressions: 0, clicks: 0, card: 0, items: {} };
     l.sort((a, b) => spStatus(a)[2] - spStatus(b)[2] || String(a.end || '9').localeCompare(String(b.end || '9')));
     const st = l.map(spStatus), live = l.filter((s, i) => ['게시 중', '종료 임박'].includes(st[i][0]));
@@ -703,6 +703,7 @@
       </div>
       <div class="card"><h3>스폰서 목록 ${w ? '<button class="btn sm primary" id="spAdd" style="margin-left:8px">＋ 스폰서 추가</button>' : ''} <button class="btn sm" id="spTpl" style="margin-left:8px">회신 양식 복사</button></h3>
         <p class="muted" style="margin:0 0 8px">게시 승인한 글은 다음 자동 업데이트(오전 7시·오후 6시 전후)에 사이트에 올라가고, 종료일 다음 업데이트에 자동으로 내려가요. 금액·연락처는 사장님만 볼 수 있어요.</p>
+        ${ss.err ? `<p class="err">노출·방문 숫자를 못 불러왔어요: ${/quota/i.test(ss.err) ? '오늘 Firebase 무료 읽기 한도를 다 썼어요. 한국 시간 오후 4~5시에 다시 채워져요' : esc(ss.err)}</p>` : ''}
         <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num" title="최근 90일, 카테고리 탭 광고 카드가 화면에 보인 횟수 / 카드·상품을 누른 횟수">노출 · 클릭</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
         ${l.length ? l.map((s, i) => `<tr><td><b>${esc(s.advertiser || '(광고주 미정)')}</b>${s.agency ? `<br><span class="muted">${esc(s.agency)}</span>` : ''}</td>
           <td>${esc(s.title || '-')}${s.slug ? `<br><code>/guide/${esc(s.slug)}.html</code>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}` : ''}</td>

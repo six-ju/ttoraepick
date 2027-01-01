@@ -53,20 +53,68 @@
   const CAT = Object.fromEntries((DATA.meta.categories || []).map(c => [c.slug, c]));
   const kst = d => new Date(d.getTime() + 9 * 3600e3);
   const ymd = d => kst(d).toISOString().slice(0, 10);
-  let evCache = { since: null, list: [] };
-  async function events(sinceMs) {
-    if (evCache.since !== null && evCache.since <= sinceMs) return evCache.list.filter(e => e.ts >= sinceMs);
+  // 방문 기록 읽기 (2027-01-02 고침): 예전엔 어드민을 열 때마다 최근 60~180일 기록을 통째로(최대 3만 건) 읽어서
+  // Firestore 무료 읽기 한도(하루 5만 건)를 몇 번 만에 넘겼음. 이제 한 번 받은 기록은 이 기기(IndexedDB)에 두고,
+  // 다음부터는 마지막 기록 뒤에 새로 생긴 것만 읽음 (5분에 한 번). 한도를 넘겨도 받아 둔 기록으로 화면을 보여 줌
+  const IDB = (mode, v, key = 'events') => new Promise(res => {
+    try {
+      const r = indexedDB.open('tp-admin', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onerror = () => res(null);
+      r.onsuccess = () => { const tx = r.result.transaction('kv', mode === 'put' ? 'readwrite' : 'readonly'), st = tx.objectStore('kv'); const q = mode === 'put' ? st.put(v, key) : st.get(key); q.onsuccess = () => res(mode === 'put' ? true : q.result || null); q.onerror = () => res(null); };
+    } catch { res(null); }
+  });
+  const KEEP = 400 * 864e5, FRESH = 5 * 60e3, OVERLAP = 10 * 60e3;
+  const READS = window.TP_READS = { n: 0 }; // 이 창에서 Firestore 에서 읽은 문서 수 (확인용)
+  const isQuota = e => /resource-exhausted|quota|429/i.test(String((e && (e.code || e.message)) || ''));
+  let evCache = null, evFresh = 0, evLock = Promise.resolve();
+  async function evRange(from, to) {
     const { db, fl } = await fb();
-    const qy = fl.query(fl.collection(db, 'events'), fl.where('ts', '>=', fl.Timestamp.fromMillis(sinceMs)), fl.orderBy('ts', 'desc'), fl.limit(30000));
-    const snap = await fl.getDocs(qy);
-    const list = snap.docs.map(d => { const x = d.data(); return { ...x, t: x.t === 'pageview' && /age-switch$/.test(x.ref || '') ? 'age' : x.t, ts: x.ts ? x.ts.toMillis() : Date.now() }; }); // 홈에서 연령만 바꾼 것은 방문이 아님
-    evCache = { since: sinceMs, list };
-    return list;
+    const w = [fl.where('ts', '>=', fl.Timestamp.fromMillis(from))]; if (to) w.push(fl.where('ts', '<', fl.Timestamp.fromMillis(to)));
+    const snap = await fl.getDocs(fl.query(fl.collection(db, 'events'), ...w, fl.orderBy('ts', 'desc'), fl.limit(30000)));
+    READS.n += snap.size || 1;
+    return snap.docs.map(d => { const x = d.data(); return { ...x, id: d.id, t: x.t === 'pageview' && /age-switch$/.test(x.ref || '') ? 'age' : x.t, ts: x.ts ? x.ts.toMillis() : Date.now() }; }); // 홈에서 연령만 바꾼 것은 방문이 아님
   }
+  function events(sinceMs) {
+    const run = evLock.then(async () => {
+      const now = Date.now();
+      if (!evCache) { const c = await IDB('get'); evCache = c && c.owner === OWNER_H && Array.isArray(c.list) && c.v === 1 ? c : { v: 1, owner: OWNER_H, since: now, list: [] }; }
+      let changed = false;
+      try {
+        if (evCache.since > sinceMs) { evCache.list = evCache.list.concat(await evRange(sinceMs, evCache.since)); evCache.since = sinceMs; changed = true; }
+        if (now - evFresh > FRESH) {
+          const last = evCache.list.reduce((m, e) => Math.max(m, e.ts), 0), fresh = await evRange(last ? last - OVERLAP : evCache.since), ids = new Set(fresh.map(e => e.id));
+          evCache.list = evCache.list.filter(e => !ids.has(e.id)).concat(fresh); evFresh = now; changed = true;
+        }
+        window.TP_ADMIN_STATIC.__stale = '';
+      } catch (e) {
+        if (!isQuota(e) || !evCache.list.length) throw e;
+        const last = new Date(evCache.list.reduce((m, x) => Math.max(m, x.ts), 0) + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ');
+        window.TP_ADMIN_STATIC.__stale = `오늘 Firebase 무료 읽기 한도를 다 써서 이 기기에 받아 둔 기록(${last}까지)으로 보여 줘요. 한국 시간 오후 5시쯤 한도가 다시 채워져요.`;
+      }
+      if (changed) { evCache.list = evCache.list.filter(e => e.ts >= now - KEEP).sort((a, b) => b.ts - a.ts); evCache.since = Math.max(evCache.since, now - KEEP); IDB('put', evCache); }
+      return evCache.list.filter(e => e.ts >= sinceMs);
+    });
+    evLock = run.catch(() => {});
+    return run;
+  }
+  // 작은 칸(업무·수익·스폰서 등): 1분 안에 다시 부르면 안 읽고, 한도를 넘기면 이 기기에 받아 둔 값으로 (2027-01-02)
+  const colMem = {};
   async function col(name) {
-    const { db, fl } = await fb();
-    const snap = await fl.getDocs(fl.collection(db, 'admin', 'main', name));
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const m = colMem[name]; if (m && Date.now() - m.at < 60e3) return JSON.parse(JSON.stringify(m.list));
+    try {
+      const { db, fl } = await fb();
+      const snap = await fl.getDocs(fl.collection(db, 'admin', 'main', name));
+      READS.n += snap.size || 1;
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      colMem[name] = { at: Date.now(), list }; IDB('put', { owner: OWNER_H, list: JSON.parse(JSON.stringify(list)) }, 'col:' + name);
+      return list;
+    } catch (e) {
+      const c = m || await IDB('get', null, 'col:' + name);
+      if (!isQuota(e) || !c || (c.owner && c.owner !== OWNER_H)) throw e;
+      window.TP_ADMIN_STATIC.__stale = window.TP_ADMIN_STATIC.__stale || '오늘 Firebase 무료 읽기 한도를 다 써서 이 기기에 받아 둔 값으로 보여 줘요. 한국 시간 오후 5시쯤 한도가 다시 채워져요.';
+      return JSON.parse(JSON.stringify(c.list));
+    }
   }
 
   // ---------- AI(Aside) 운영 연동 (2026-11-02) ----------
@@ -240,15 +288,14 @@
     '/api/admin/sponsor-stats': async q => { // 스폰서 광고별 노출·클릭 (slot = 'sp:' + 주소 [+ ':' + 상품 순번])
       const days = Math.min(400, +q.get('days') || 90), since = Date.now() - days * 864e5;
       // 스폰서 기록(slot 이 'sp:' 로 시작)만 읽음. 전체 기록을 읽으면 Firestore 무료 읽기 한도(하루 5만 건)를 금방 넘김 (2027-01-02)
-      const { db, fl } = await fb();
-      const snap = await fl.getDocs(fl.query(fl.collection(db, 'events'), fl.where('slot', '>=', 'sp:'), fl.where('slot', '<', 'sp;'), fl.limit(10000)));
-      const m = window.TPSlot.stats(snap.docs.map(d => d.data()).filter(e => !e.ts || e.ts.toMillis() >= since)); // 카드 노출·클릭, 상품 페이지 방문·구매 클릭, 유입 경로
+      // 2027-01-02: 따로 읽지 않고 이 기기에 받아 둔 방문 기록에서 스폰서 것만 골라 셈 (읽기 한도 절약)
+      const m = window.TPSlot.stats((await events(since)).filter(e => /^sp:/.test(e.slot || ''))); // 카드 노출·클릭, 상품 페이지 방문·구매 클릭, 유입 경로
       return { days, stats: m };
     },
     '/api/admin/sponsors': async () => (await col('sponsors')).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))), // 스폰서(제휴) 계약·게시 관리 (owner 전용, 2026-12-31)
     '/api/admin/feedback': async () => (await col('feedback')).sort((a, b) => (a.at < b.at ? 1 : -1)),
     '/api/admin/settings': async () => META.settings || { settings: {}, system: {} },
-    '/api/admin/logs': async () => (await col('logs')).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, 200),
+    '/api/admin/logs': async () => { const { db, fl } = await fb(); const snap = await fl.getDocs(fl.query(fl.collection(db, 'admin', 'main', 'logs'), fl.orderBy('created_at', 'desc'), fl.limit(200))); READS.n += snap.size || 1; return snap.docs.map(d => ({ id: d.id, ...d.data() })); }, // 최근 200건만 읽음 (2027-01-02)
     // 쓰기: 업무·수익만 지원 (나머지는 서버 버전 기능)
     __write: async (method, url, body) => {
       const { db, fl, auth, authM } = await fb();

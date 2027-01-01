@@ -473,3 +473,12 @@ tr.click { cursor: pointer; }
 
 .sp-page .sp-h, .sp-page .sp-jump { display: none !important; }
 .view .card h3 .seg { font-size: 13px; }
+
+/* 2027-01-02 고침: 예전 사이드바용 #nav 세로 배치가 남아 메뉴가 여러 줄로 흩어지던 것 */
+#nav.tnav { flex-direction: row; flex-wrap: nowrap; }
+@media (max-width: 900px) {
+  .top { padding: 12px 16px 0; gap: 4px 16px; }
+  #nav.tnav { order: 3; width: 100%; height: 44px; margin: 4px 0 0; justify-content: space-between; }
+  #nav.tnav a { padding: 0 8px; font-size: 14px; }
+  .hero { padding-top: 24px; }
+}

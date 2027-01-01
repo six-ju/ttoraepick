@@ -246,7 +246,8 @@
     prevPage = pg.id;
     const v = $('#view');
     v.innerHTML = '<div class="grid g4"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div><div class="skel" style="height:300px"></div>';
-    try { await VIEWS[pg.id](v, m[2] || ''); liftKpis(v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">${/quota/i.test(e.message) ? '오늘 Firebase 무료 읽기 한도를 다 썼어요. 한국 시간 오후 4~5시에 다시 채워져요.' : esc(e.message)}</div>`; }
+    try { await VIEWS[pg.id](v, m[2] || ''); liftKpis(v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">${/quota|exhausted/i.test(e.message) ? '오늘 Firebase 무료 읽기 한도(하루 5만 건)를 다 썼고, 이 기기에 받아 둔 기록도 없어요. 한국 시간 오후 5시쯤 다시 채워져요.' : esc(e.message)}</div>`; }
+    if (STATIC && STATIC.__stale) v.insertAdjacentHTML('afterbegin', `<div class="card note-ro">${esc(STATIC.__stale)}</div>`);
     if (STATIC && STATIC.__fb && RO_NOTE[pg.id]) v.insertAdjacentHTML('afterbegin', `<div class="card note-ro"><b>조회만 가능해요</b> · 정적 사이트에서는 ${RO_NOTE[pg.id]} 기능이 막혀 있어요. 필요하면 업무 보드에 적어 주세요.</div>`);
     if (pg.id !== 'sponsor') scrollTo({ top: 0 });
   }

@@ -11,8 +11,10 @@
   const S = { days: 30, demo: false, me: null, meta: null }; // 2026-11-02 사장님 지시: 데모 데이터 전부 끔
   const AGE = { 10: '10대', 20: '20대', 30: '30대', 40: '40대', 50: '50대', 60: '60대+', all: '미지정' };
   const SRC = { coupang: ['쿠팡', '#E52528'], naver: ['네이버', '#03C75A'], daiso: ['다이소', '#D6001C'], musinsa: ['무신사', '#555'], oliveyoung: ['올리브영', '#84b520'] };
-  const CAT = { food: '🍙 식품', health: '💊 건강', life: '🧺 생활용품', beauty: '💄 뷰티', fashion: '👕 패션의류', acc: '👜 패션잡화', digital: '🎧 디지털/가전', living: '🛋️ 가구/인테리어', sports: '⛺ 스포츠/레저', baby: '🍼 출산/육아' };
+  const CAT = { food: '식품', health: '건강', life: '생활용품', beauty: '뷰티', fashion: '패션의류', acc: '패션잡화', digital: '디지털/가전', living: '가구/인테리어', sports: '스포츠/레저', baby: '출산/육아' };
   const PRIO = { urgent: ['긴급', 'bad'], high: ['높음', 'warn'], normal: ['보통', 'info'], low: ['낮음', ''] };
+  // 그래프 색: 포인트 1색 + 회색 3단계 (2027-01-01)
+  const PAL = { main: '#ff4a5c', g1: '#6b7287', g2: '#a3a9ba', g3: '#d0d4de' };
   const STATUS = { todo: '할 일', doing: '진행 중', review: '검토', done: '완료', hold: '보류' };
 
   // ---------- API ----------
@@ -41,7 +43,7 @@
 
   // ---------- 차트 ----------
   const chart = {
-    line(el, labels, series, { h = 240, area = true, fmt = num } = {}) {
+    line(el, labels, series, { h = 240, area = false, fmt = num } = {}) {
       const W = 800, H = h, pl = 44, pr = 12, pt = 12, pb = 26;
       const all = series.flatMap(s => s.values), mx = Math.max(1, ...all) * 1.1;
       const x = i => pl + (labels.length < 2 ? 0 : i / (labels.length - 1) * (W - pl - pr)), y = v => pt + (1 - v / mx) * (H - pt - pb);
@@ -52,7 +54,7 @@
         const d = s.values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
         const gid = 'g' + Math.random().toString(36).slice(2, 7);
         return `${area ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".22"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient></defs><path d="${d} L${x(s.values.length - 1)} ${y(0)} L${x(0)} ${y(0)}Z" fill="url(#${gid})"/>` : ''}
-          <path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" style="stroke-dasharray:3000;stroke-dashoffset:3000;animation:dash 1.4s ${si * .15}s cubic-bezier(.2,.8,.2,1) forwards"/>`;
+          <path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
       }).join('');
       el.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${h}px">${grid}${xl}${paths}<line class="hov" x1="0" x2="0" y1="${pt}" y2="${H - pb}" stroke="var(--ink3)" stroke-dasharray="3 3" opacity="0"/></svg><div class="tip"></div></div>
         <div class="legend">${series.map(s => `<span><i class="dot" style="background:${s.color}"></i>${esc(s.name)} <b>${fmt(s.values.reduce((a, b) => a + b, 0))}</b></span>`).join('')}</div>`;
@@ -74,20 +76,18 @@
       let bars = '';
       labels.forEach((l, i) => {
         let acc = 0;
-        series.forEach(s => { const v = s.values[i] || 0, hh = y(v); bars += `<rect x="${pl + i * bw + bw * .18}" y="${H - pb - acc - hh}" width="${bw * .64}" height="${Math.max(0, hh)}" rx="3" fill="${s.color}"><title>${esc(l)} ${esc(s.name)} ${fmt(v)}</title></rect>`; acc += hh; });
+        series.forEach(s => { const v = s.values[i] || 0, hh = y(v); bars += `<rect x="${pl + i * bw + bw * .18}" y="${H - pb - acc - hh}" width="${bw * .64}" height="${Math.max(0, hh)}" rx="2" fill="${s.color}"><title>${esc(l)} ${esc(s.name)} ${fmt(v)}</title></rect>`; acc += hh; });
       });
       const grid = [0, .5, 1].map(f => `<line class="ax" x1="${pl}" x2="${W - pr}" y1="${H - pb - y(mx * f)}" y2="${H - pb - y(mx * f)}" stroke-dasharray="3 4"/><text x="${pl - 8}" y="${H - pb - y(mx * f) + 4}" text-anchor="end">${fmt(Math.round(mx * f))}</text>`).join('');
       const step = Math.ceil(labels.length / 10);
       const xl = labels.map((l, i) => i % step === 0 ? `<text x="${pl + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(String(l).length > 7 ? String(l).slice(5) : l)}</text>` : '').join('');
-      el.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${h}px">${grid}<g style="transform-origin:0 ${H - pb}px;animation:barUp .9s cubic-bezier(.2,.8,.2,1)">${bars}</g>${xl}</svg></div>
+      el.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${h}px">${grid}<g>${bars}</g>${xl}</svg></div>
         <div class="legend">${series.map(s => `<span><i class="dot" style="background:${s.color}"></i>${esc(s.name)} <b>${fmt(s.values.reduce((a, b) => a + b, 0))}</b></span>`).join('')}</div>`;
     },
-    donut(el, items, { size = 170, fmt = num, center = '' } = {}) {
-      const tot = items.reduce((s, x) => s + x.value, 0) || 1, R = 70, C = 2 * Math.PI * R;
-      let off = 0;
-      const arcs = items.map(it => { const len = it.value / tot * C; const s = `<circle r="${R}" cx="90" cy="90" fill="none" stroke="${it.color}" stroke-width="26" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 90 90)"><title>${esc(it.label)} ${fmt(it.value)}</title></circle>`; off += len; return s; }).join('');
-      el.innerHTML = `<div class="row" style="gap:18px;flex-wrap:nowrap"><svg viewBox="0 0 180 180" style="width:${size}px;height:${size}px;flex-shrink:0;animation:spin .9s cubic-bezier(.2,.8,.2,1)">${arcs}<text x="90" y="86" text-anchor="middle" style="font-size:22px;font-weight:800;fill:var(--ink)">${esc(center || fmt(tot))}</text><text x="90" y="106" text-anchor="middle" style="font-size:11px;fill:var(--ink3)">합계</text></svg>
-        <div class="list" style="flex:1;min-width:0">${items.map(it => `<div class="li"><i class="dot" style="background:${it.color}"></i>${esc(it.label)}<span class="sp"></span><b>${fmt(it.value)}</b><span class="muted" style="width:46px;text-align:right">${pct(it.value, tot)}</span></div>`).join('')}</div></div>`;
+    // 비율은 도넛 대신 가로 막대로: 길이로 비교가 바로 됨. 가장 큰 항목만 포인트색 (2027-01-01)
+    donut(el, items, { fmt = num } = {}) {
+      const tot = items.reduce((s, x) => s + x.value, 0) || 1, list = items.slice().sort((a, b) => b.value - a.value), mx = Math.max(1, ...list.map(i => i.value));
+      el.innerHTML = list.map((it, i) => `<div class="dist-row"><span>${esc(it.label)}</span><div class="prog" style="height:8px"><i style="width:${it.value / mx * 100}%;background:${i ? PAL.g2 : PAL.main}"></i></div><span class="n">${fmt(it.value)}</span><span class="pc">${pct(it.value, tot)}</span></div>`).join('') || '<div class="empty">데이터 없음</div>';
     },
     hbars(el, items, { fmt = num } = {}) {
       const mx = Math.max(1, ...items.map(i => i.value));
@@ -98,7 +98,7 @@
       const mx = Math.max(1, ...m.flat()), D = ['일', '월', '화', '수', '목', '금', '토'];
       el.innerHTML = `<div class="heat"><span></span>${Array.from({ length: 24 }, (_, h) => `<span style="text-align:center">${h % 3 ? '' : h}</span>`).join('')}${m.map((r, d) => `<span>${D[d]}</span>${r.map((v, h) => `<i style="opacity:${(.06 + v / mx * .94).toFixed(2)}" title="${D[d]} ${h}시: ${v}"></i>`).join('')}`).join('')}</div>`;
     },
-    spark(values, color = '#ff4a5c') {
+    spark(values, color = PAL.main) {
       if (!values.length) return '';
       const mx = Math.max(1, ...values), W = 90, H = 34;
       const d = values.map((v, i) => `${i ? 'L' : 'M'}${(i / Math.max(1, values.length - 1) * W).toFixed(1)} ${(H - 2 - v / mx * (H - 4)).toFixed(1)}`).join(' ');
@@ -121,7 +121,7 @@
         return `<path d="M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}" fill="none" stroke="${l.color || a.n.color}" stroke-opacity=".28" stroke-width="${t}"><title>${esc(a.n.label)} → ${esc(b.n.label)}: ${fmt(l.value)}</title></path>`;
       }).join('');
       const box = Object.values(P).map(p => { const tx = p.x + NW + 8;
-        return `<rect x="${p.x}" y="${p.y}" width="${NW}" height="${p.h}" rx="3" fill="${p.n.color}"/><text x="${tx}" y="${p.y + p.h / 2 - 2}" style="font-size:12.5px;font-weight:700;fill:var(--ink)">${esc(p.n.label)}</text><text x="${tx}" y="${p.y + p.h / 2 + 13}" style="font-size:12px;fill:var(--ink3)">${fmt(val(p.n))}</text>`; }).join('');
+        return `<rect x="${p.x}" y="${p.y}" width="${NW}" height="${p.h}" rx="3" fill="${p.n.color}"/><text x="${tx}" y="${p.y + p.h / 2 - 2}" style="font-size:13px;font-weight:700;fill:var(--ink)">${esc(p.n.label)}</text><text x="${tx}" y="${p.y + p.h / 2 + 13}" style="font-size:12px;fill:var(--ink3)">${fmt(val(p.n))}</text>`; }).join('');
       const H = Math.max(h, ...Object.values(P).map(p => p.y + Math.max(p.h, 30)));
       el.innerHTML = `<svg viewBox="0 0 ${W} ${H + 4}" style="width:100%;height:${H + 4}px;overflow:visible">${band}${box}</svg>`;
     },
@@ -133,43 +133,42 @@
       const ym = it.reduce((s, i) => s + i.y * i.x, 0) / Math.max(1, it.reduce((s, i) => s + i.x, 0));
       const lx = v => Math.log10(v + 1), mxX = lx(Math.max(...xs)) || 1, mxY = Math.max(ym * 2, ...it.map(i => i.y)) || 1;
       const X = v => p + 12 + lx(v) / mxX * (W - p * 2 - 84), Y = v => H - p - 10 - v / (mxY * 1.12) * (H - p * 2 - 20); // 오른쪽에 이름 자리 남김
-      const qx = X(xm), qy = Y(ym), lab = (t, x, y, a) => `<text x="${x}" y="${y}" text-anchor="${a}" style="font-size:11.5px;font-weight:700;fill:var(--ink3);opacity:.75">${esc(t)}</text>`;
-      const dots = it.map(i => { const x = X(i.x), y = Y(i.y), good = i.x >= xm, hi = i.y >= ym, c = hi ? (good ? 'var(--ok,#12b886)' : 'var(--brand)') : (good ? '#f59f00' : 'var(--ink3)');
+      const qx = X(xm), qy = Y(ym), lab = (t, x, y, a) => `<text x="${x}" y="${y}" text-anchor="${a}" style="font-size:12px;font-weight:700;fill:var(--ink3);opacity:.75">${esc(t)}</text>`;
+      const dots = it.map(i => { const x = X(i.x), y = Y(i.y), good = i.x >= xm, hi = i.y >= ym, c = hi && good ? PAL.main : hi ? PAL.g1 : good ? PAL.g2 : PAL.g3;
         return `<g><circle cx="${x}" cy="${y}" r="7" fill="${c}" fill-opacity=".85"><title>${esc(i.label)}: ${xName} ${num(i.x)} · ${yName} ${(i.y * 100).toFixed(1)}%</title></circle><text x="${x + 10}" y="${y + 4}" style="font-size:12px;fill:var(--ink)">${esc(i.label)}</text></g>`; }).join('');
       el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;overflow:visible">
         <rect x="${p}" y="${p}" width="${W - p * 2}" height="${H - p * 2}" fill="none" stroke="var(--line)"/>
         <line x1="${qx}" x2="${qx}" y1="${p}" y2="${H - p}" stroke="var(--line)" stroke-dasharray="4 4"/><line x1="${p}" x2="${W - p}" y1="${qy}" y2="${qy}" stroke="var(--line)" stroke-dasharray="4 4"/>
         ${lab(q[0], p, p - 8, 'start')}${lab(q[1], W - p, p - 8, 'end')}${lab(q[2], p, H - p + 18, 'start')}${lab(q[3], W - p, H - p + 18, 'end')}
         ${dots}
-        </svg><p class="muted" style="font-size:12px;margin:6px 0 0">→ ${esc(xName)}(로그 눈금, 세로 점선 = 중앙값 ${num(xm)}) · ↑ ${esc(yName)}(가로 점선 = 평균 ${(ym * 100).toFixed(1)}%) · 점에 마우스를 올리면 수치</p>`;
+        </svg><p class="muted" style="font-size:12px;margin:8px 0 0">→ ${esc(xName)}(로그 눈금, 세로 점선 = 중앙값 ${num(xm)}) · ↑ ${esc(yName)}(가로 점선 = 평균 ${(ym * 100).toFixed(1)}%) · 점에 마우스를 올리면 수치</p>`;
     },
   };
-  document.head.insertAdjacentHTML('beforeend', '<style>@keyframes dash{to{stroke-dashoffset:0}}@keyframes barUp{from{transform:scaleY(0)}}@keyframes spin{from{transform:rotate(-40deg);opacity:0}}</style>');
   const fillDays = (rows, key = 'd') => { const out = []; const map = new Map(rows.map(r => [r[key], r])); for (let i = S.days - 1; i >= 0; i--) { const d = new Date(Date.now() + 9 * 3600e3 - i * 864e5).toISOString().slice(0, 10); out.push(map.get(d) || { [key]: d }); } return out; };
 
   // ---------- 라우팅 ----------
   const PAGES = [
     { g: '개요' },
-    { id: 'dashboard', ic: '📊', t: '대시보드', perm: 'dashboard' },
-    { id: 'analytics', ic: '🔎', t: '검색·유입 분석', perm: 'analytics' },
+    { id: 'dashboard', t: '대시보드', perm: 'dashboard' },
+    { id: 'analytics', t: '검색·유입 분석', perm: 'analytics' },
     { g: '상품 / 콘텐츠' },
-    { id: 'products', ic: '🛍️', t: '상품 관리', perm: 'products' },
-    { id: 'keywords', ic: '🔥', t: '연령별 키워드', perm: 'keywords' },
-    { id: 'curations', ic: '🎁', t: '기획전', perm: 'curations' },
-    { id: 'collectors', ic: '🤖', t: '데이터 수집기', perm: 'collectors' },
+    { id: 'products', t: '상품 관리', perm: 'products' },
+    { id: 'keywords', t: '연령별 키워드', perm: 'keywords' },
+    { id: 'curations', t: '기획전', perm: 'curations' },
+    { id: 'collectors', t: '데이터 수집기', perm: 'collectors' },
     { g: '수익' },
-    { id: 'revenue', ic: '💰', t: '제휴 수익', perm: 'revenue' },
-    { id: 'sponsors', ic: '🤝', t: '스폰서', perm: 'revenue' },
-    { id: 'ads', ic: '📢', t: '광고 관리', perm: 'ads' },
-    { id: 'adinsight', ic: '📈', t: '애드핏 정산·분석', perm: 'ads' },
+    { id: 'revenue', t: '제휴 수익', perm: 'revenue' },
+    { id: 'sponsors', t: '스폰서', perm: 'revenue' },
+    { id: 'ads', t: '광고 관리', perm: 'ads' },
+    { id: 'adinsight', t: '애드핏 정산·분석', perm: 'ads' },
     { g: '조직 / 운영' },
-    { id: 'org', ic: '🏢', t: '조직·직원', perm: 'dashboard' },
-    { id: 'tasks', ic: '✅', t: '업무 보드', perm: 'tasks' },
-    { id: 'settings', ic: '⚙️', t: '설정', perm: 'settings' },
-    { id: 'logs', ic: '📜', t: '감사 로그', perm: 'logs' },
+    { id: 'org', t: '조직·직원', perm: 'dashboard' },
+    { id: 'tasks', t: '업무 보드', perm: 'tasks' },
+    { id: 'settings', t: '설정', perm: 'settings' },
+    { id: 'logs', t: '감사 로그', perm: 'logs' },
   ];
   function renderNav() {
-    $('#nav').innerHTML = PAGES.map(p => p.g ? `<div class="nav-g">${p.g}</div>` : (can(p.perm) ? `<a class="nav-a" href="#/${p.id}" data-p="${p.id}"><span class="ic">${p.ic}</span>${p.t}</a>` : '')).join('');
+    $('#nav').innerHTML = PAGES.map(p => p.g ? `<div class="nav-g">${p.g}</div>` : (can(p.perm) ? `<a class="nav-a" href="#/${p.id}" data-p="${p.id}">${p.t}</a>` : '')).join('');
   }
   let liveTimer = null;
   const RO_NOTE = { products: '상품 등록·수정·삭제·가져오기', curations: '기획전 추가·수정·삭제 (엔진 config/curations.json 으로 대신 관리해요)', collectors: '수집기 실행·켜기/끄기 (엔진이 하루 2번 자동 실행해요)', ads: '광고 자리 저장', settings: '사이트 설정 저장·비밀번호 변경·데모 데이터 삭제', org: '직원 추가·권한 변경' };
@@ -183,8 +182,8 @@
     const v = $('#view');
     v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
     v.innerHTML = '<div class="grid g4"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div><div class="skel" style="height:300px"></div>';
-    try { await VIEWS[pg.id](v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">⚠️ ${esc(e.message)}</div>`; }
-    if (STATIC && STATIC.__fb && RO_NOTE[pg.id]) v.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:12px;border-left:4px solid #f5a623"><b>🔒 조회만 가능해요</b> · 정적 사이트에서는 ${RO_NOTE[pg.id]} 기능이 막혀 있어요. 필요하면 업무 보드에 적어 주세요.</div>`);
+    try { await VIEWS[pg.id](v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+    if (STATIC && STATIC.__fb && RO_NOTE[pg.id]) v.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:12px;border-left:2px solid var(--warn)"><b>조회만 가능해요</b> · 정적 사이트에서는 ${RO_NOTE[pg.id]} 기능이 막혀 있어요. 필요하면 업무 보드에 적어 주세요.</div>`);
   }
   addEventListener('hashchange', route);
 
@@ -198,7 +197,7 @@
     try { d = await GET('/api/admin/adfit?days=' + days); } catch (e) { d = { error: 'fail', message: e.message }; }
     if (!el.isConnected) return;
     if (d.error) {
-      el.innerHTML = `<h3>📢 카카오 애드핏</h3><p class="muted" style="margin:0">${d.error === 'no_key' ? '애드핏 리포트 API 키가 아직 없어요. 애드핏 고객센터(카카오톡 채널)에 <b>리포트 API 권한</b>을 요청하면 <b>관리 &gt; API 키 관리</b> 메뉴가 생기고, 키를 발급해 주시면 여기에 바로 수익·노출·클릭이 나와요.' : d.error === 'forbidden' ? '사장님 계정 확인에 실패했어요. 다시 로그인해 주세요.' : '애드핏 데이터를 가져오지 못했어요: ' + esc(d.message || d.error)}</p>`;
+      el.innerHTML = `<h3>카카오 애드핏</h3><p class="muted" style="margin:0">${d.error === 'no_key' ? '애드핏 리포트 API 키가 아직 없어요. 애드핏 고객센터(카카오톡 채널)에 <b>리포트 API 권한</b>을 요청하면 <b>관리 &gt; API 키 관리</b> 메뉴가 생기고, 키를 발급해 주시면 여기에 바로 수익·노출·클릭이 나와요.' : d.error === 'forbidden' ? '사장님 계정 확인에 실패했어요. 다시 로그인해 주세요.' : '애드핏 데이터를 가져오지 못했어요: ' + esc(d.message || d.error)}</p>`;
       return;
     }
     const rows = d.rows || [], sum = k => rows.reduce((s, r) => s + (+r[k] || 0), 0);
@@ -207,7 +206,7 @@
     const last7 = dates.slice(-7).reduce((s, k) => s + byDay[k].profit, 0);
     const byUnit = {}; rows.forEach(r => { const u = byUnit[r.unit] ||= { name: r.unitName, media: r.media, profit: 0, imp: 0, clicks: 0, req: 0 }; u.profit += +r.profit || 0; u.imp += +r.vimp || +r.imp || 0; u.clicks += +r.clicks || 0; u.req += +r.req || 0; });
     const imp = sum('vimp') || sum('imp'), clk = sum('clicks');
-    el.innerHTML = `<h3>📢 카카오 애드핏 <span class="sub">${esc(d.from)} ~ ${esc(d.to)} · ${d.cached ? '30분 캐시' : '방금 조회'}</span></h3>
+    el.innerHTML = `<h3>카카오 애드핏 <span class="sub">${esc(d.from)} ~ ${esc(d.to)} · ${d.cached ? '30분 캐시' : '방금 조회'}</span></h3>
       <div class="grid g4 kpis" style="margin-bottom:12px">
         <div class="card kpi"><div class="lb">어제 적립금 (${esc(last || '-')})</div><div class="v">${won(y.profit)}</div><span class="muted">노출 ${num(y.imp)} · 클릭 ${num(y.clicks)}</span></div>
         <div class="card kpi"><div class="lb">최근 7일 적립금</div><div class="v">${won(last7)}</div></div>
@@ -222,7 +221,7 @@
   // 광고 분석: AI가 애드핏 화면(보고서)을 직접 보고 정리해 Firestore admin/main/adinsight/latest 에 저장한 내용을 보여줌
   // 애드핏 정산 일정 (운영정책 6.2·6.3): 매월 1일~말일 예상 적립금 → 익월 20일 확정, 확정 5만원 이상이면 매월 21일~말일 지급 요청, 다음 달 20일 입금
   function settleHtml(s) {
-    if (!s) return '<div class="card" style="margin-bottom:14px"><h3>💸 애드핏 정산</h3><p class="muted" style="margin:0">아직 수집 전이에요. 매일 오전 11시에 애드핏에서 가져와요.</p></div>';
+    if (!s) return '<div class="card" style="margin-bottom:16px"><h3>애드핏 정산</h3><p class="muted" style="margin:0">아직 수집 전이에요. 매일 오전 11시에 애드핏에서 가져와요.</p></div>';
     const MIN = 50000, p = s.pay || {}, k = new Date(Date.now() + 9 * 3600e3), Y = k.getUTCFullYear(), M = k.getUTCMonth(), D = k.getUTCDate();
     const ymd = (y, m, d) => { const t = new Date(Date.UTC(y, m, d)); return `${t.getUTCFullYear()}.${t.getUTCMonth() + 1}.${t.getUTCDate()}`; };
     const ymKey = (y, m) => { const t = new Date(Date.UTC(y, m, 1)); return t.toISOString().slice(0, 7); };
@@ -237,8 +236,8 @@
     const open = p.period && (p.requestable || 0) >= MIN && !p.requested;
     const daily = (s.daily || []).filter(x => x.profit != null), last = daily.slice(-14);
     if (last.length > 1) setTimeout(() => { const el = $('#cSettle'); if (el) chart.bars(el, last.map(x => x.d.slice(5)), [{ name: '적립금', color: '#ff4a5c', values: last.map(x => x.profit) }], { h: 300, fmt: won }); }); // innerHTML 넣은 뒤 그림. 폭을 줄이고 높이를 키워 비율 맞춤
-    return `<div class="card" style="margin-bottom:14px"><h3>💸 애드핏 정산 <span class="sub">${esc((s.updated_at || '').replace('T', ' '))} 수집 · 매일 11시</span></h3>
-      ${open ? '<a class="btn primary" href="https://adfit.kakao.com/payout" target="_blank" rel="noopener" style="display:block;text-align:center;padding:14px;margin-bottom:12px;font-weight:700">지금 지급 신청 가능해요 (' + won(p.requestable) + ') → 애드핏에서 신청하기</a>' : ''}
+    return `<div class="card" style="margin-bottom:16px"><h3>애드핏 정산 <span class="sub">${esc((s.updated_at || '').replace('T', ' '))} 수집 · 매일 11시</span></h3>
+      ${open ? '<a class="btn primary" href="https://adfit.kakao.com/payout" target="_blank" rel="noopener" style="display:block;text-align:center;padding:16px;margin-bottom:12px;font-weight:700">지금 지급 신청 가능해요 (' + won(p.requestable) + ') → 애드핏에서 신청하기</a>' : ''}
       <div class="grid g4 kpis" style="margin-bottom:12px">
         <div class="card kpi"><div class="lb">확정 적립금</div><div class="v">${won(p.reserve || 0)}</div><span class="muted">신청 가능 ${won(p.requestable || 0)} · 최소 ${won(MIN)}</span></div>
         <div class="card kpi"><div class="lb">미확정 예상 적립금</div><div class="v">${won(p.expected || 0)}</div><span class="muted">다음 확정 ${ymd(Y, cM, 20)} (${(srcM % 12 + 12) % 12 + 1}월분 ${won(toConfirm)})</span></div>
@@ -246,10 +245,10 @@
         <div class="card kpi ${open ? 'accent' : ''}"><div class="lb">지급 신청 가능일</div><div class="v" style="font-size:20px">${open ? '지금 (~' + ymd(Y, M + 1, 0) + ')' : reqM != null ? ymd(Y, reqM, 21) + ' ~ ' + ymd(Y, reqM + 1, 0) : '-'}</div><span class="muted">${p.requested ? '이번 달 지급 요청함' : how || '수익이 더 쌓여야 계산돼요'}${reqM != null ? ' · 입금 ' + ymd(Y, reqM + 1, 20) + '경' : ''}</span></div>
       </div>
       ${last.length > 1 ? '<div class="muted" style="margin-bottom:4px">최근 14일 일별 적립금</div><div id="cSettle" style="max-width:560px"></div>' : ''}
-      <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>월</th><th class="num">적립금</th><th class="num">광고 요청</th><th class="num">실제 보임</th><th class="num">클릭</th><th>확정</th></tr></thead><tbody>
+      <div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>월</th><th class="num">적립금</th><th class="num">광고 요청</th><th class="num">실제 보임</th><th class="num">클릭</th><th>확정</th></tr></thead><tbody>
         ${(s.months || []).slice().reverse().map(x => { const [yy, mm] = x.m.split('-').map(Number); const cd = new Date(Date.UTC(yy, mm, 20)); return `<tr><td>${esc(x.m)}</td><td class="num">${won(x.profit)}</td><td class="num">${num(x.req)}</td><td class="num">${num(x.view)}</td><td class="num">${num(x.click)}</td><td>${cd <= k ? '확정됨' : ymd(yy, mm, 20) + ' 확정 예정'}</td></tr>`; }).join('')}
       </tbody></table></div>
-      <p class="muted" style="margin:10px 0 0">정산 규칙: 매달 1일~말일 적립금이 다음 달 20일에 확정 → 확정 적립금 5만원 이상이면 매월 21일~말일 애드핏 '지급' 메뉴에서 신청 → 다음 달 20일 입금(개인은 원천징수 후). 정책 위반이 의심되면 확정이 늦어지거나 차감될 수 있어요.</p>
+      <p class="muted" style="margin:8px 0 0">정산 규칙: 매달 1일~말일 적립금이 다음 달 20일에 확정 → 확정 적립금 5만원 이상이면 매월 21일~말일 애드핏 '지급' 메뉴에서 신청 → 다음 달 20일 입금(개인은 원천징수 후). 정책 위반이 의심되면 확정이 늦어지거나 차감될 수 있어요.</p>
       <a href="https://adfit.kakao.com/payout" target="_blank" rel="noopener">애드핏 지급 화면 열기 ↗</a></div>`;
   }
   VIEWS.adinsight = async v => {
@@ -257,7 +256,7 @@
     if (d && !d.summary) { v.innerHTML = settleHtml(d.settle); return; }
     if (!d) { v.innerHTML = '<div class="card empty">아직 분석이 없어요. AI에게 "애드핏 분석 갱신"을 요청하세요.</div>'; return; }
     const s = d.summary || {}, pc = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '-';
-    const lv = { danger: '🚨', warn: '⚠️', good: '✅', info: 'ℹ️' };
+    const lv = { danger: '<span class="tag bad">위험</span>', warn: '<span class="tag warn">주의</span>', good: '<span class="tag ok">좋음</span>', info: '<span class="tag">참고</span>' };
     v.innerHTML = settleHtml(d.settle) + `<p class="muted" style="margin:0 0 12px">애드핏 ${esc(d.period?.from || '')} ~ ${esc(d.period?.to || '')} · 분석 ${esc((d.updated_at || '').replace('T', ' ').slice(0, 16))}</p>
       <div class="grid g4 kpis">
         <div class="card kpi"><div class="lb">적립금</div><div class="v">${won(s.profit || 0)}</div><span class="muted">eCPM ${num(s.view ? Math.round(s.profit / s.view * 1000) : 0)}원</span></div>
@@ -265,12 +264,12 @@
         <div class="card kpi"><div class="lb">클릭 / CTR</div><div class="v">${num(s.click)} / ${pc(s.click, s.view)}</div><span class="muted">보통 0.1~1%</span></div>
         <div class="card kpi"><div class="lb">사이트 페이지뷰 (사장님 제외)</div><div class="v">${num(d.site?.pageviews)}</div><span class="muted">페이지당 광고 요청 ${d.site?.pageviews ? (s.req / d.site.pageviews).toFixed(1) : '-'}회</span></div>
       </div>
-      <div class="card" style="margin-top:14px"><h3>핵심 진단</h3>${(d.findings || []).map(f => `<div style="margin:10px 0"><b>${lv[f.lv] || ''} ${esc(f.t)}</b><div class="muted" style="margin-top:4px;white-space:pre-line">${esc(f.b)}</div></div>`).join('')}</div>
-      <div class="card" style="margin-top:14px"><h3>클릭·수익을 늘리려면 (정책 안에서)</h3><ol style="margin:0;padding-left:20px">${(d.actions || []).map(a => `<li style="margin:8px 0"><b>${esc(a.t)}</b><div class="muted" style="white-space:pre-line">${esc(a.b)}</div></li>`).join('')}</ol></div>
-      <div class="card" style="margin-top:14px"><h3>광고 자리별 성과</h3><div class="tbl-wrap"><table><thead><tr><th>광고 자리</th><th class="num">요청</th><th class="num">노출</th><th class="num">실제 보임</th><th class="num">보임률</th><th class="num">클릭</th><th class="num">CTR</th><th class="num">적립금</th></tr></thead><tbody>
+      <div class="card" style="margin-top:16px"><h3>핵심 진단</h3>${(d.findings || []).map(f => `<div style="margin:8px 0"><b>${lv[f.lv] || ''} ${esc(f.t)}</b><div class="muted" style="margin-top:4px;white-space:pre-line">${esc(f.b)}</div></div>`).join('')}</div>
+      <div class="card" style="margin-top:16px"><h3>클릭·수익을 늘리려면 (정책 안에서)</h3><ol style="margin:0;padding-left:20px">${(d.actions || []).map(a => `<li style="margin:8px 0"><b>${esc(a.t)}</b><div class="muted" style="white-space:pre-line">${esc(a.b)}</div></li>`).join('')}</ol></div>
+      <div class="card" style="margin-top:16px"><h3>광고 자리별 성과</h3><div class="tbl-wrap"><table><thead><tr><th>광고 자리</th><th class="num">요청</th><th class="num">노출</th><th class="num">실제 보임</th><th class="num">보임률</th><th class="num">클릭</th><th class="num">CTR</th><th class="num">적립금</th></tr></thead><tbody>
         ${(d.units || []).map(u => `<tr><td><b>${esc(u.name)}</b>${u.note ? `<br><span class="muted">${esc(u.note)}</span>` : ''}</td><td class="num">${num(u.req)}</td><td class="num">${num(u.imp)}</td><td class="num">${num(u.view)}</td><td class="num">${pc(u.view, u.imp)}</td><td class="num">${num(u.click)}</td><td class="num">${pc(u.click, u.view)}</td><td class="num">${won(u.profit)}</td></tr>`).join('')}
       </tbody></table></div></div>
-      <div class="card" style="margin-top:14px"><h3>일별</h3><div class="tbl-wrap"><table><thead><tr><th>날짜</th><th class="num">사이트 PV</th><th class="num">광고 요청</th><th class="num">실제 보임</th><th class="num">클릭</th><th class="num">적립금</th></tr></thead><tbody>
+      <div class="card" style="margin-top:16px"><h3>일별</h3><div class="tbl-wrap"><table><thead><tr><th>날짜</th><th class="num">사이트 PV</th><th class="num">광고 요청</th><th class="num">실제 보임</th><th class="num">클릭</th><th class="num">적립금</th></tr></thead><tbody>
         ${(d.daily || []).map(x => `<tr><td>${esc(x.d)}</td><td class="num">${x.pv == null ? '-' : num(x.pv)}</td><td class="num">${num(x.req)}</td><td class="num">${num(x.view)}</td><td class="num">${num(x.click)}</td><td class="num">${won(x.profit)}</td></tr>`).join('')}
       </tbody></table></div></div>`;
   };
@@ -281,34 +280,34 @@
     const days = fillDays(d.daily);
     const revTotal = (c.commission || 0), prevRev = (p.commission || 0);
     const kpis = [
-      ['👥 방문자 (세션)', c.visitors, p.visitors, days.map(x => x.visitors || 0)],
-      ['📄 페이지뷰', c.pageviews, p.pageviews, days.map(x => x.pageviews || 0)],
-      ['👀 상품 상세 조회', c.views, p.views, days.map(x => x.views || 0)],
-      ['🛒 구매 이동 (아웃링크)', c.clicks, p.clicks, days.map(x => x.clicks || 0)],
-      ['🎯 구매 전환율 (이동/조회)', null, null, null, pct(c.clicks, c.views), pct(p.clicks, p.views)],
-      ['🤍 찜', c.wishes, p.wishes, days.map(x => x.wishes || 0)],
-      ['🔍 검색', c.searches, p.searches, days.map(x => x.searches || 0)],
-      ['💰 수익 합계 (제휴+광고)', revTotal, prevRev, null, won(revTotal)],
+      ['방문자 (세션)', c.visitors, p.visitors, days.map(x => x.visitors || 0)],
+      ['페이지뷰', c.pageviews, p.pageviews, days.map(x => x.pageviews || 0)],
+      ['상품 상세 조회', c.views, p.views, days.map(x => x.views || 0)],
+      ['구매 이동 (아웃링크)', c.clicks, p.clicks, days.map(x => x.clicks || 0)],
+      ['구매 전환율 (이동/조회)', null, null, null, pct(c.clicks, c.views), pct(p.clicks, p.views)],
+      ['찜', c.wishes, p.wishes, days.map(x => x.wishes || 0)],
+      ['검색', c.searches, p.searches, days.map(x => x.searches || 0)],
+      ['수익 합계 (제휴+광고)', revTotal, prevRev, null, won(revTotal)],
     ];
     const ap = d.coupangApproval, apPct = Math.min(100, ap.gmv / ap.goal * 100);
     $('#banner').hidden = !(d.demoCount && S.demo);
-    $('#banner').innerHTML = `ℹ️ 데모(가상) 데이터 ${num(d.demoCount)}건이 포함되어 있습니다. 실제 운영 데이터만 보려면 상단 <b>데모 포함</b>을 끄세요. 설정 &gt; 데모 데이터 삭제로 지울 수 있습니다.`;
+    $('#banner').innerHTML = `데모(가상) 데이터 ${num(d.demoCount)}건이 포함되어 있습니다. 실제 운영 데이터만 보려면 상단 <b>데모 포함</b>을 끄세요. 설정 &gt; 데모 데이터 삭제로 지울 수 있습니다.`;
     const t = d.today, y = d.yesterday;
     v.innerHTML = `
-      <div class="card" style="margin-bottom:14px"><h3>📅 오늘 <span class="sub">한국 시간 0시부터 · 봇 제외 · 어제 같은 시각과 비교 (어제 하루 방문자 ${num(d.yesterdayAll.visitors)}명)</span></h3>
-        <div class="grid g4 kpis">${[['👥 오늘 방문자', t.visitors, y.visitors], ['📄 오늘 페이지뷰', t.pageviews, y.pageviews], ['👀 오늘 상품 조회', t.views, y.views], ['🛒 오늘 구매 이동', t.clicks, y.clicks]].map(([lb, a, b], i) => `<div class="card kpi ${i ? '' : 'accent'}"><div class="lb">${lb}</div><div class="v">${num(a)}</div>${delta(a, b).replace(`이전 ${S.days}일 대비`, '어제 이때 대비')}</div>`).join('')}</div></div>
-      <div class="grid g4 kpis">${kpis.map(([lb, cv, pv, sp, txt, ptxt], i) => `<div class="card kpi ${i === 7 ? 'accent' : ''}"><div class="lb">${lb}</div><div class="v">${txt || num(cv)}</div>${txt && ptxt ? `<span class="d flat">이전 ${ptxt}</span>` : delta(cv, pv)}${sp ? chart.spark(sp, i === 7 ? '#fff' : '#ff4a5c') : ''}</div>`).join('')}</div>
+      <div class="card" style="margin-bottom:16px"><h3>오늘 <span class="sub">한국 시간 0시부터 · 봇 제외 · 어제 같은 시각과 비교 (어제 하루 방문자 ${num(d.yesterdayAll.visitors)}명)</span></h3>
+        <div class="grid g4 kpis">${[['오늘 방문자', t.visitors, y.visitors], ['오늘 페이지뷰', t.pageviews, y.pageviews], ['오늘 상품 조회', t.views, y.views], ['오늘 구매 이동', t.clicks, y.clicks]].map(([lb, a, b], i) => `<div class="card kpi ${i ? '' : 'accent'}"><div class="lb">${lb}</div><div class="v">${num(a)}</div>${delta(a, b).replace(`이전 ${S.days}일 대비`, '어제 이때 대비')}</div>`).join('')}</div></div>
+      <div class="grid g4 kpis">${kpis.map(([lb, cv, pv, sp, txt, ptxt], i) => `<div class="card kpi ${i === 7 ? 'accent' : ''}"><div class="lb">${lb}</div><div class="v">${txt || num(cv)}</div>${txt && ptxt ? `<span class="d flat">이전 ${ptxt}</span>` : delta(cv, pv)}${sp ? chart.spark(sp, i === 7 ? PAL.main : PAL.g2) : ''}</div>`).join('')}</div>
       
       <div class="grid g21">
-        <div class="card"><h3>📈 일별 트래픽 <span class="sub">KST 기준</span></h3><div id="cTraffic"></div></div>
-        <div class="card"><h3>🛍️ 쇼핑몰별 구매 이동</h3><div id="cSource"></div></div>
+        <div class="card"><h3>일별 트래픽 <span class="sub">KST 기준</span></h3><div id="cTraffic"></div></div>
+        <div class="card"><h3>쇼핑몰별 구매 이동</h3><div id="cSource"></div></div>
       </div>
       <div class="grid g21">
-        <div class="card"><h3>💵 일별 수익 <span class="sub">쿠팡 파트너스 + AdSense</span></h3><div id="cRev"></div></div>
-        <div class="card"><h3>🏁 쿠팡 파트너스 최종 승인</h3>
-          <p class="muted" style="margin:0 0 10px">누적 판매액 ${won(ap.gmv)} / ${won(ap.goal)} 달성 시 최종 승인 → Open API 키 발급</p>
-          <div class="prog"><i style="width:${apPct}%"></i></div><p style="margin:8px 0 18px;font-weight:800;font-size:22px">${apPct.toFixed(1)}%</p>
-          <h3 style="margin-top:6px">📦 카탈로그</h3>
+        <div class="card"><h3>일별 수익 <span class="sub">쿠팡 파트너스 + AdSense</span></h3><div id="cRev"></div></div>
+        <div class="card"><h3>쿠팡 파트너스 최종 승인</h3>
+          <p class="muted" style="margin:0 0 8px">누적 판매액 ${won(ap.gmv)} / ${won(ap.goal)} 달성 시 최종 승인 → Open API 키 발급</p>
+          <div class="prog"><i style="width:${apPct}%"></i></div><p style="margin:8px 0 16px;font-weight:700;font-size:20px">${apPct.toFixed(1)}%</p>
+          <h3 style="margin-top:8px">카탈로그</h3>
           <div class="list">
             <div class="li">전체 상품<span class="sp"></span><b>${num(d.catalog.total)}</b></div>
             <div class="li">노출 중<span class="sp"></span><b>${num(d.catalog.active)}</b></div>
@@ -318,58 +317,58 @@
           </div></div>
       </div>
       <div class="grid g3">
-        <div class="card"><h3>🎂 연령별 조회 / 이동</h3><div id="cAge"></div></div>
-        <div class="card"><h3>🗂️ 카테고리별 구매 이동</h3><div id="cCat"></div></div>
-        <div class="card"><h3>📱 기기</h3><div id="cDev"></div></div>
+        <div class="card"><h3>연령별 조회 / 이동</h3><div id="cAge"></div></div>
+        <div class="card"><h3>카테고리별 구매 이동</h3><div id="cCat"></div></div>
+        <div class="card"><h3>기기</h3><div id="cDev"></div></div>
       </div>
       <div class="grid g2">
-        <div class="card"><h3>🌊 방문 흐름 <span class="sub">세션 기준 · 굵기 = 사람 수</span></h3><div id="cFlow"></div><p class="muted" id="cFlowNote" style="font-size:12px;margin:8px 0 0"></p></div>
-        <div class="card"><h3>🧭 카테고리 2×2 <span class="sub">조회 많을수록 → · 이동률 높을수록 ↑</span></h3><div id="cMatrix"></div></div>
+        <div class="card"><h3>방문 흐름 <span class="sub">세션 기준 · 굵기 = 사람 수</span></h3><div id="cFlow"></div><p class="muted" id="cFlowNote" style="font-size:12px;margin:8px 0 0"></p></div>
+        <div class="card"><h3>카테고리 2×2 <span class="sub">조회 많을수록 → · 이동률 높을수록 ↑</span></h3><div id="cMatrix"></div></div>
       </div>
       <div class="grid g21">
-        <div class="card"><h3>🏆 TOP 상품 <span class="sub">구매 이동순</span></h3><div class="tbl-wrap"><table><thead><tr><th></th><th>상품</th><th>쇼핑몰</th><th class="num">조회</th><th class="num">이동</th><th class="num">CTR</th><th class="num">찜</th></tr></thead><tbody>
+        <div class="card"><h3>TOP 상품 <span class="sub">구매 이동순</span></h3><div class="tbl-wrap"><table><thead><tr><th></th><th>상품</th><th>쇼핑몰</th><th class="num">조회</th><th class="num">이동</th><th class="num">CTR</th><th class="num">찜</th></tr></thead><tbody>
           ${d.topProducts.map(t => `<tr class="clickable" data-pid="${t.id}"><td><img class="pimg" src="${esc(t.image)}" referrerpolicy="no-referrer" alt=""></td><td><span class="ptitle">${esc(t.title)}</span><span class="muted">${esc(t.brand || '')} · ${won(t.price)}</span></td><td>${srcTag(t.source)}${t.aff ? ' <span class="tag ok">제휴</span>' : ''}</td><td class="num">${num(t.views)}</td><td class="num"><b>${num(t.clicks)}</b></td><td class="num">${pct(t.clicks, t.views)}</td><td class="num">${num(t.wishes)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">아직 데이터가 없습니다</td></tr>'}
         </tbody></table></div></div>
-        <div class="card"><h3>🔍 인기 검색어</h3><div class="list">${d.topSearches.map((s, i) => `<div class="li"><b style="width:20px">${i + 1}</b>${esc(s.k)}<span class="sp"></span>${s.zero ? `<span class="tag warn">결과없음 ${s.zero}</span>` : ''}<b>${num(s.n)}</b></div>`).join('') || '<div class="empty">검색 기록 없음</div>'}</div>
-          <h3 style="margin-top:18px">⚠️ 결과 없는 검색어 <span class="sub">MD 상품 보강 필요</span></h3><div class="row">${d.zeroSearches.map(z => `<span class="tag warn">${esc(z.k)} · ${z.n}</span>`).join('') || '<span class="muted">없음 👍</span>'}</div></div>
+        <div class="card"><h3>인기 검색어</h3><div class="list">${d.topSearches.map((s, i) => `<div class="li"><b style="width:20px">${i + 1}</b>${esc(s.k)}<span class="sp"></span>${s.zero ? `<span class="tag warn">결과없음 ${s.zero}</span>` : ''}<b>${num(s.n)}</b></div>`).join('') || '<div class="empty">검색 기록 없음</div>'}</div>
+          <h3 style="margin-top:16px">결과 없는 검색어 <span class="sub">MD 상품 보강 필요</span></h3><div class="row">${d.zeroSearches.map(z => `<span class="tag warn">${esc(z.k)} · ${z.n}</span>`).join('') || '<span class="muted">없음</span>'}</div></div>
       </div>
       <div class="grid g3">
-        <div class="card"><h3>🕒 시간대별 반응 <span class="sub">조회+이동, KST</span></h3><div id="cHeat"></div></div>
-        <div class="card"><h3>🤖 수집기 상태</h3><div class="list">${d.jobs.map(j => `<div class="li">${statusTag(j.last_status, j.enabled)}<span>${esc(j.name)}</span><span class="sp"></span><span class="muted">${ago(j.last_run_at)}</span></div>`).join('')}</div></div>
-        <div class="card"><h3>✅ 우선 처리 업무 <a class="sub" href="#/tasks">보드 열기 →</a></h3><div class="list">${d.urgentTasks.map(t => `<div class="li"><i class="dot" style="background:${t.color}"></i><span style="flex:1">${esc(t.title)}</span><span class="tag ${PRIO[t.priority][1]}">${PRIO[t.priority][0]}</span></div>`).join('')}</div>
-          <h3 style="margin-top:18px">⚡ 실시간 <span class="sub" id="liveN"></span></h3><div class="live list" id="live"></div></div>
+        <div class="card"><h3>시간대별 반응 <span class="sub">조회+이동, KST</span></h3><div id="cHeat"></div></div>
+        <div class="card"><h3>수집기 상태</h3><div class="list">${d.jobs.map(j => `<div class="li">${statusTag(j.last_status, j.enabled)}<span>${esc(j.name)}</span><span class="sp"></span><span class="muted">${ago(j.last_run_at)}</span></div>`).join('')}</div></div>
+        <div class="card"><h3>우선 처리 업무 <a class="sub" href="#/tasks">보드 열기 →</a></h3><div class="list">${d.urgentTasks.map(t => `<div class="li"><i class="dot" style="background:${t.color}"></i><span style="flex:1">${esc(t.title)}</span><span class="tag ${PRIO[t.priority][1]}">${PRIO[t.priority][0]}</span></div>`).join('')}</div>
+          <h3 style="margin-top:16px">실시간 <span class="sub" id="liveN"></span></h3><div class="live list" id="live"></div></div>
       </div>`;
     
     chart.line($('#cTraffic'), days.map(x => x.d), [
-      { name: '방문자', color: '#14b8a6', values: days.map(x => x.visitors || 0) },
-      { name: '페이지뷰', color: '#8b5cf6', values: days.map(x => x.pageviews || 0) },
-      { name: '상품 조회', color: '#3b82f6', values: days.map(x => x.views || 0) },
-      { name: '구매 이동', color: '#ff4a5c', values: days.map(x => x.clicks || 0) },
+      { name: '방문자', color: PAL.g1, values: days.map(x => x.visitors || 0) },
+      { name: '페이지뷰', color: PAL.g3, values: days.map(x => x.pageviews || 0) },
+      { name: '상품 조회', color: PAL.g2, values: days.map(x => x.views || 0) },
+      { name: '구매 이동', color: PAL.main, values: days.map(x => x.clicks || 0) },
     ]);
-    chart.donut($('#cSource'), d.bySource.map(s => ({ label: s.name || s.k, value: s.clicks, color: s.color || '#999' })));
+    chart.donut($('#cSource'), d.bySource.map(s => ({ label: s.name || s.k, value: s.clicks })));
     const rv = fillDays(Object.values(d.revDaily.reduce((m, r) => { (m[r.d] ||= { d: r.d })[r.channel] = r.commission; return m; }, {})));
-    chart.bars($('#cRev'), rv.map(x => x.d), [{ name: '쿠팡 파트너스', color: '#E52528', values: rv.map(x => x.coupang || 0) }, { name: 'AdSense', color: '#fbbc04', values: rv.map(x => x.adsense || 0) }, { name: '기타 제휴', color: '#14b8a6', values: rv.map(x => Object.entries(x).filter(([k]) => !['d', 'coupang', 'adsense'].includes(k)).reduce((s, [, v]) => s + v, 0)) }], { fmt: won });
+    chart.bars($('#cRev'), rv.map(x => x.d), [{ name: '쿠팡 파트너스', color: PAL.main, values: rv.map(x => x.coupang || 0) }, { name: 'AdSense', color: PAL.g2, values: rv.map(x => x.adsense || 0) }, { name: '기타 제휴', color: PAL.g3, values: rv.map(x => Object.entries(x).filter(([k]) => !['d', 'coupang', 'adsense'].includes(k)).reduce((s, [, v]) => s + v, 0)) }], { fmt: won });
     chart.hbars($('#cAge'), ['10', '20', '30', '40', '50', '60', 'all'].map(a => { const r = d.byAge.find(x => x.k === a) || {}; return { label: AGE[a], value: r.views || 0 }; }));
-    $('#cAge').insertAdjacentHTML('beforeend', `<p class="muted" style="font-size:12px;margin:10px 0 0">이동률: ${d.byAge.filter(x => x.k !== 'all').map(x => `${AGE[x.k]} ${pct(x.clicks, x.views)}`).join(' · ')}</p>`);
+    $('#cAge').insertAdjacentHTML('beforeend', `<p class="muted" style="font-size:12px;margin:8px 0 0">이동률: ${d.byAge.filter(x => x.k !== 'all').map(x => `${AGE[x.k]} ${pct(x.clicks, x.views)}`).join(' · ')}</p>`);
     chart.hbars($('#cCat'), d.byCategory.map(x => ({ label: x.name || x.k, value: x.clicks })));
     const f = d.funnel;
     // 생키: 방문 → 상품 조회 / 바로 나감 → 구매 이동 / 조회만 → 쇼핑몰. 쇼핑몰 몫은 이동 건수 비율로 나눔
     const s1 = f.s1 || 0, s2 = Math.min(f.s2 || 0, s1), s3 = Math.min(f.s3 || 0, s2), srcTot = d.bySource.reduce((s, x) => s + x.clicks, 0) || 1;
     const srcTop = d.bySource.slice(0, 4), srcEtc = d.bySource.slice(4).reduce((s, x) => s + x.clicks, 0);
-    const shops = [...srcTop.map(x => ({ id: 'm_' + x.k, label: x.name || x.k, color: x.color || '#999', v: x.clicks })), ...(srcEtc ? [{ id: 'm_etc', label: '기타', color: '#999', v: srcEtc }] : [])];
+    const shops = [...srcTop.map(x => ({ id: 'm_' + x.k, label: x.name || x.k, color: PAL.g2, v: x.clicks })), ...(srcEtc ? [{ id: 'm_etc', label: '기타', color: PAL.g3, v: srcEtc }] : [])];
     chart.sankey($('#cFlow'), [
-      { id: 'v', label: '방문', col: 0, color: '#14b8a6' },
-      { id: 'p', label: '상품 조회', col: 1, color: '#3b82f6' }, { id: 'x1', label: '바로 나감', col: 1, color: '#c4c8d4' },
-      { id: 'c', label: '구매 이동', col: 2, color: '#ff4a5c' }, { id: 'x2', label: '조회만', col: 2, color: '#c4c8d4' },
+      { id: 'v', label: '방문', col: 0, color: PAL.g1 },
+      { id: 'p', label: '상품 조회', col: 1, color: PAL.g2 }, { id: 'x1', label: '바로 나감', col: 1, color: PAL.g3 },
+      { id: 'c', label: '구매 이동', col: 2, color: PAL.main }, { id: 'x2', label: '조회만', col: 2, color: PAL.g3 },
       ...shops.map(m => ({ ...m, col: 3 })),
     ], [
       { from: 'v', to: 'p', value: s2 }, { from: 'v', to: 'x1', value: s1 - s2 },
       { from: 'p', to: 'c', value: s3 }, { from: 'p', to: 'x2', value: s2 - s3 },
-      ...shops.map(m => ({ from: 'c', to: m.id, value: Math.round(s3 * m.v / srcTot), color: m.color })),
+      ...shops.map(m => ({ from: 'c', to: m.id, value: Math.round(s3 * m.v / srcTot) })),
     ]);
     $('#cFlowNote').textContent = `방문 ${num(s1)} → 상품 조회 ${pct(s2, s1)} → 구매 이동 ${pct(s3, s2)} (방문 대비 ${pct(s3, s1)}). 쇼핑몰 몫은 이동 건수 비율로 나눈 값이에요.`;
     chart.matrix($('#cMatrix'), d.byCategory.map(x => ({ label: x.name || x.k, x: x.views || 0, y: x.views ? x.clicks / x.views : 0 })));
-    chart.donut($('#cDev'), d.byDevice.map(x => ({ label: { mobile: '모바일', desktop: 'PC', tablet: '태블릿' }[x.k] || x.k || '기타', value: x.sessions, color: { mobile: '#ff4a5c', desktop: '#3b82f6', tablet: '#f59e0b' }[x.k] || '#999' })), { size: 120 });
+    chart.donut($('#cDev'), d.byDevice.map(x => ({ label: { mobile: '모바일', desktop: 'PC', tablet: '태블릿' }[x.k] || x.k || '기타', value: x.sessions })));
     chart.heat($('#cHeat'), d.heat);
     $$('[data-pid]', v).forEach(tr => tr.onclick = () => openProduct(+tr.dataset.pid));
     const live = async () => {
@@ -386,11 +385,11 @@
   VIEWS.analytics = async v => {
     const d = await GET('/api/admin/dashboard?' + rq());
     v.innerHTML = `<div class="grid g2">
-      <div class="card"><h3>🔍 검색어 TOP</h3><div class="tbl-wrap"><table><thead><tr><th>#</th><th>검색어</th><th class="num">검색수</th><th class="num">평균 결과</th><th class="num">결과 0</th></tr></thead><tbody>${d.topSearches.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.k)}</td><td class="num">${num(s.n)}</td><td class="num">${s.avg_results}</td><td class="num">${s.zero ? `<span class="tag warn">${s.zero}</span>` : 0}</td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><h3>🎂 연령 x 행동</h3><div class="tbl-wrap"><table><thead><tr><th>연령</th><th class="num">방문</th><th class="num">조회</th><th class="num">이동</th><th class="num">이동률</th></tr></thead><tbody>${d.byAge.map(a => `<tr><td>${AGE[a.k]}</td><td class="num">${num(a.pageviews)}</td><td class="num">${num(a.views)}</td><td class="num">${num(a.clicks)}</td><td class="num"><b>${pct(a.clicks, a.views)}</b></td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><h3>🗂️ 카테고리 x 행동</h3><div class="tbl-wrap"><table><thead><tr><th>카테고리</th><th class="num">조회</th><th class="num">이동</th><th class="num">이동률</th></tr></thead><tbody>${d.byCategory.map(a => `<tr><td>${esc(a.icon || '')} ${esc(a.name || a.k)}</td><td class="num">${num(a.views)}</td><td class="num">${num(a.clicks)}</td><td class="num"><b>${pct(a.clicks, a.views)}</b></td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><h3>🕒 시간대 히트맵</h3><div id="h2"></div><h3 style="margin-top:20px">📱 기기별</h3><div class="tbl-wrap"><table><thead><tr><th>기기</th><th class="num">세션</th><th class="num">이동</th></tr></thead><tbody>${d.byDevice.map(x => `<tr><td>${esc(x.k)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.clicks)}</td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><h3>🔗 유입 출처 (링크 ?from=)</h3><div class="tbl-wrap"><table><thead><tr><th>출처</th><th class="num">세션</th><th class="num">방문</th><th class="num">조회</th><th class="num">구매이동</th></tr></thead><tbody>${(d.byFrom || []).map(x => `<tr><td>${esc(({ blog: '블로그', th: '스레드', ig: '인스타', yt: '유튜브' })[x.k] || x.k)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.pageviews)}</td><td class="num">${num(x.views)}</td><td class="num"><b>${num(x.clicks)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">아직 출처 표시 링크로 들어온 방문이 없어요 (11/11부터 기록)</td></tr>'}</tbody></table></div></div>
+      <div class="card"><h3>검색어 TOP</h3><div class="tbl-wrap"><table><thead><tr><th>#</th><th>검색어</th><th class="num">검색수</th><th class="num">평균 결과</th><th class="num">결과 0</th></tr></thead><tbody>${d.topSearches.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.k)}</td><td class="num">${num(s.n)}</td><td class="num">${s.avg_results}</td><td class="num">${s.zero ? `<span class="tag warn">${s.zero}</span>` : 0}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><h3>연령 x 행동</h3><div class="tbl-wrap"><table><thead><tr><th>연령</th><th class="num">방문</th><th class="num">조회</th><th class="num">이동</th><th class="num">이동률</th></tr></thead><tbody>${d.byAge.map(a => `<tr><td>${AGE[a.k]}</td><td class="num">${num(a.pageviews)}</td><td class="num">${num(a.views)}</td><td class="num">${num(a.clicks)}</td><td class="num"><b>${pct(a.clicks, a.views)}</b></td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><h3>카테고리 x 행동</h3><div class="tbl-wrap"><table><thead><tr><th>카테고리</th><th class="num">조회</th><th class="num">이동</th><th class="num">이동률</th></tr></thead><tbody>${d.byCategory.map(a => `<tr><td>${esc(a.icon || '')} ${esc(a.name || a.k)}</td><td class="num">${num(a.views)}</td><td class="num">${num(a.clicks)}</td><td class="num"><b>${pct(a.clicks, a.views)}</b></td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><h3>시간대 히트맵</h3><div id="h2"></div><h3 style="margin-top:20px">기기별</h3><div class="tbl-wrap"><table><thead><tr><th>기기</th><th class="num">세션</th><th class="num">이동</th></tr></thead><tbody>${d.byDevice.map(x => `<tr><td>${esc(x.k)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.clicks)}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><h3>유입 출처 (링크 ?from=)</h3><div class="tbl-wrap"><table><thead><tr><th>출처</th><th class="num">세션</th><th class="num">방문</th><th class="num">조회</th><th class="num">구매이동</th></tr></thead><tbody>${(d.byFrom || []).map(x => `<tr><td>${esc(({ blog: '블로그', th: '스레드', ig: '인스타', yt: '유튜브' })[x.k] || x.k)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.pageviews)}</td><td class="num">${num(x.views)}</td><td class="num"><b>${num(x.clicks)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">아직 출처 표시 링크로 들어온 방문이 없어요 (11/11부터 기록)</td></tr>'}</tbody></table></div></div>
     </div>`;
     chart.heat($('#h2'), d.heat);
   };
@@ -410,13 +409,13 @@
         <select id="pst"><option value="">전체 상태</option><option value="active" ${PS.status === 'active' ? 'selected' : ''}>노출</option><option value="hidden" ${PS.status === 'hidden' ? 'selected' : ''}>숨김</option><option value="soldout" ${PS.status === 'soldout' ? 'selected' : ''}>품절</option></select>
         <select id="psort">${[['score', '점수순'], ['popular', '연령 순위순'], ['price_asc', '낮은 가격'], ['review', '리뷰순'], ['new', '최신 등록']].map(([k, n]) => `<option value="${k}" ${PS.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <span class="sp"></span>
-        ${w ? `<button class="btn" id="pimport">⬆ JSON 가져오기</button><input type="file" id="pfile" accept=".json" hidden><button class="btn" id="padd">＋ 상품 등록</button>` : ''}
-        ${can('export') ? `<a class="btn" href="/api/admin/export/products.csv">⬇ CSV</a>` : ''}
+        ${w ? `<button class="btn" id="pimport">JSON 가져오기</button><input type="file" id="pfile" accept=".json" hidden><button class="btn" id="padd">＋ 상품 등록</button>` : ''}
+        ${can('export') ? `<a class="btn" href="/api/admin/export/products.csv">CSV</a>` : ''}
       </div>
       ${w ? `<div class="row" style="margin:12px 0 0" id="bulk"><span class="muted"><b id="selN">0</b>개 선택</span><button class="btn sm" data-b="show">노출</button><button class="btn sm" data-b="hide">숨김</button><button class="btn sm" data-b="pin">상단 고정</button><button class="btn sm" data-b="unpin">고정 해제</button><button class="btn sm danger" data-b="delete">삭제</button></div>` : ''}
       <div class="tbl-wrap" style="margin-top:12px"><table><thead><tr>${w ? '<th><input type="checkbox" id="pall"></th>' : ''}<th></th><th>상품 (${num(d.total)}개)</th><th>쇼핑몰</th><th>카테고리</th><th class="num">가격</th><th>연령 순위</th><th class="num">점수</th><th class="num">30일 조회/이동</th><th>링크</th><th>상태</th></tr></thead><tbody>
       ${d.items.map(p => `<tr>${w ? `<td><input type="checkbox" data-sel="${p.id}" ${PS.sel.has(p.id) ? 'checked' : ''}></td>` : ''}<td><img class="pimg" src="${esc(p.image)}" alt="" referrerpolicy="no-referrer" loading="lazy"></td>
-        <td class="clickable" data-pid="${p.id}"><span class="ptitle">${p.pinned ? '📌 ' : ''}${esc(p.title)}</span><span class="muted">${esc(p.brand || '-')}${p.keyword ? ' · #' + esc(p.keyword) : ''}</span></td>
+        <td class="clickable" data-pid="${p.id}"><span class="ptitle">${p.pinned ? '<span class="tag">고정</span> ' : ''}${esc(p.title)}</span><span class="muted">${esc(p.brand || '-')}${p.keyword ? ' · #' + esc(p.keyword) : ''}</span></td>
         <td>${srcTag(p.source)}</td><td>${CAT[p.category] || p.category}</td><td class="num">${num(p.price)}</td>
         <td>${Object.entries(p.ages || {}).map(([a, r]) => `<span class="tag">${AGE[a]} ${r}</span>`).join(' ') || '<span class="muted">-</span>'}</td>
         <td class="num">${(p.score || 0).toFixed(1)}</td><td class="num">${num(p.stats.views)} / <b>${num(p.stats.clicks)}</b></td>
@@ -456,9 +455,9 @@
     const w = canW('products'), isNew = !p;
     p = p || { source: 'coupang', category: 'food', ages: {}, status: 'active' };
     openDrawer(`<h2>${isNew ? '상품 등록' : '상품 상세'}</h2>
-      ${p.image ? `<img src="${esc(p.image)}" referrerpolicy="no-referrer" style="width:140px;height:140px;object-fit:cover;border-radius:14px;margin-bottom:12px" alt="">` : ''}
+      ${p.image ? `<img src="${esc(p.image)}" referrerpolicy="no-referrer" style="width:140px;height:140px;object-fit:cover;border-radius:12px;margin-bottom:12px" alt="">` : ''}
       ${!isNew ? `<div class="row" style="margin-bottom:12px">${srcTag(p.source)}<span class="tag">ID ${p.id}</span><span class="tag">점수 ${(p.score || 0).toFixed(1)}</span><a class="btn sm" href="${esc(p.productUrl)}" target="_blank" rel="noopener">원본 ↗</a>${p.affiliateUrl ? `<a class="btn sm" href="${esc(p.affiliateUrl)}" target="_blank" rel="noopener">제휴 링크 ↗</a>` : ''}</div>` : ''}
-      ${!isNew && p.daily?.length ? '<div id="pdaily" style="margin-bottom:14px"></div>' : ''}
+      ${!isNew && p.daily?.length ? '<div id="pdaily" style="margin-bottom:16px"></div>' : ''}
       <form class="form" id="pform">
         ${isNew ? `<label>쇼핑몰<select name="source">${Object.entries(SRC).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('')}</select></label>` : ''}
         <label class="full">상품명<input name="title" value="${esc(p.title)}" required></label>
@@ -476,7 +475,7 @@
         <label class="row" style="flex-direction:row"><span class="switch"><input type="checkbox" name="pinned" ${p.pinned ? 'checked' : ''}><span></span></span> 상단 고정</label>
         ${w ? `<div class="full row"><button class="btn primary" type="submit">${isNew ? '등록' : '저장'}</button><button class="btn" type="button" data-close>닫기</button></div>` : ''}
       </form>`);
-    if (!isNew && p.daily?.length) { const dd = p.daily; chart.line($('#pdaily'), dd.map(x => x.d), [{ name: '조회', color: '#3b82f6', values: dd.map(x => x.views) }, { name: '이동', color: '#ff4a5c', values: dd.map(x => x.clicks) }], { h: 140 }); }
+    if (!isNew && p.daily?.length) { const dd = p.daily; chart.line($('#pdaily'), dd.map(x => x.d), [{ name: '조회', color: PAL.g2, values: dd.map(x => x.views) }, { name: '이동', color: PAL.main, values: dd.map(x => x.clicks) }], { h: 140 }); }
     $('#pform').onsubmit = async e => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
@@ -493,7 +492,7 @@
     const d = await GET('/api/admin/keywords?top=10');
     const ages = ['10', '20', '30', '40', '50', '60'];
     const by = {}; d.rows.forEach(r => { ((by[r.category] ||= {})[r.age] ||= []).push(r); });
-    v.innerHTML = `<div class="card"><h3>🔥 네이버 데이터랩 연령별 인기 검색어 TOP10 <span class="sub">기준일 ${esc(d.date || '-')} · <b style="color:var(--brand)">빨간색</b> = 상품 매칭됨</span></h3>
+    v.innerHTML = `<div class="card"><h3>네이버 데이터랩 연령별 인기 검색어 TOP10 <span class="sub">기준일 ${esc(d.date || '-')} · <b style="color:var(--brand)">빨간색</b> = 상품 매칭됨</span></h3>
       <div class="tbl-wrap"><table class="kwm"><thead><tr><th>카테고리</th>${ages.map(a => `<th>${AGE[a]}</th>`).join('')}</tr></thead><tbody>
       ${Object.entries(CAT).map(([c, n]) => `<tr><td><b>${n}</b></td>${ages.map(a => `<td><ol>${(by[c]?.[a] || []).map(k => `<li class="${k.products ? 'has' : ''}" title="상품 ${k.products}개">${esc(k.keyword)}</li>`).join('')}</ol></td>`).join('')}</tr>`).join('')}
       </tbody></table></div></div>`;
@@ -502,7 +501,7 @@
   VIEWS.curations = async v => {
     const list = await GET('/api/admin/curations');
     const w = canW('curations');
-    v.innerHTML = `<div class="card"><h3>🎁 기획전 <span class="sub">홈 상단 카드로 노출</span>${w ? '<button class="btn sm primary" id="cnew" style="margin-left:10px">＋ 새 기획전</button>' : ''}</h3>
+    v.innerHTML = `<div class="card"><h3>기획전 <span class="sub">홈 상단 카드로 노출</span>${w ? '<button class="btn sm primary" id="cnew" style="margin-left:8px">＋ 새 기획전</button>' : ''}</h3>
       <div class="tbl-wrap"><table><thead><tr><th>제목</th><th>연령</th><th class="num">상품 수</th><th>상태</th><th></th></tr></thead><tbody>
       ${list.map(c => `<tr><td><b>${esc(c.title)}</b><br><span class="muted">${esc(c.subtitle || '')}</span></td><td>${c.age ? AGE[c.age] : '전체'}</td><td class="num">${c.productIds.length}</td><td>${c.active ? '<span class="tag ok">노출</span>' : '<span class="tag">중지</span>'}</td><td>${w ? `<button class="btn sm" data-ced="${c.id}">편집</button> <button class="btn sm danger" data-cdel="${c.id}">삭제</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">기획전이 없습니다. 연령별 테마(예: 20대 자취 필수템)로 만들어 보세요.</td></tr>'}
       </tbody></table></div></div>`;
@@ -534,25 +533,25 @@
     const d = await GET('/api/admin/collectors');
     const w = canW('collectors');
     v.innerHTML = `<div class="grid g3">
-        <div class="card"><h3>🔑 API 연결</h3><div class="list">
+        <div class="card"><h3>API 연결</h3><div class="list">
           <div class="li">네이버 검색 API${d.env.naverApi ? '<span class="sp"></span><span class="tag ok">연결됨</span>' : '<span class="sp"></span><span class="tag warn">키 없음</span>'}</div>
           <div class="li">쿠팡 파트너스 Open API${d.env.coupangApi ? '<span class="sp"></span><span class="tag ok">연결됨</span>' : '<span class="sp"></span><span class="tag warn">최종승인 후</span>'}</div>
           <div class="li">자동 스케줄러<span class="sp"></span>${d.env.scheduler ? '<span class="tag ok">동작</span>' : '<span class="tag">꺼짐</span>'}</div></div>
           <p class="muted" style="font-size:12px">키는 서버 <code>.env</code> 에만 저장합니다 (화면·DB에 저장하지 않음).</p></div>
-        <div class="card" style="grid-column:span 2"><h3>🧭 수집 파이프라인</h3>
+        <div class="card" style="grid-column:span 2"><h3>수집 파이프라인</h3>
           <pre style="margin:0;white-space:pre-wrap">① 네이버 데이터랩 → 연령(10~60) x 9분야 인기 키워드 TOP20
 ② 키워드 → 쿠팡 파트너스 API / 네이버쇼핑 API 상품 매칭 (제휴 링크 자동 생성)
 ③ 네이버 BEST(연령·성별 많이 본) · 무신사(연령 밴드) · 다이소/올리브영(판매 랭킹) 직접 수집
 ④ 정규화 → 중복 병합(쇼핑몰+상품ID) → 가격 이력 → 종합 점수(외부순위 35 · 리뷰 20 · 별점 10 · 내부반응 25 · 할인 5 · 신선도 5)
 ⑤ 1시간마다 점수 재계산, 실패 시 이 화면에 에러 표시</pre></div></div>
-      <div class="card"><h3>🤖 수집 잡 ${d.running ? `<span class="tag info">실행 중: ${esc(d.running)}</span>` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>잡</th><th>상태</th><th>마지막 실행</th><th>주기(분)</th><th>활성</th><th></th></tr></thead><tbody>
+      <div class="card"><h3>수집 잡 ${d.running ? `<span class="tag info">실행 중: ${esc(d.running)}</span>` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>잡</th><th>상태</th><th>마지막 실행</th><th>주기(분)</th><th>활성</th><th></th></tr></thead><tbody>
       ${d.jobs.map(j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted" style="font-size:12px">${esc(j.description || '')}</span>${j.last_message ? `<br><span style="font-size:12px;color:${j.last_status === 'error' ? 'var(--bad)' : 'var(--ink2)'}">${esc(j.last_message)}</span>` : ''}</td>
         <td>${statusTag(j.last_status, j.enabled)}</td><td class="muted">${ago(j.last_run_at)}</td>
         <td><input type="number" value="${j.interval_min}" data-int="${j.code}" style="width:80px" ${w ? '' : 'disabled'}></td>
         <td><label class="switch"><input type="checkbox" data-en="${j.code}" ${j.enabled ? 'checked' : ''} ${w ? '' : 'disabled'}><span></span></label></td>
-        <td>${w ? `<button class="btn sm" data-run="${j.code}">▶ 실행</button> <button class="btn sm" data-cfg="${j.code}">설정</button>` : ''}</td></tr>`).join('')}
+        <td>${w ? `<button class="btn sm" data-run="${j.code}">실행</button> <button class="btn sm" data-cfg="${j.code}">설정</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div>
-      <div class="card"><h3>📜 실행 이력</h3><div class="tbl-wrap"><table><thead><tr><th>시작</th><th>잡</th><th>상태</th><th class="num">건수</th><th>메시지</th><th>실행자</th></tr></thead><tbody>
+      <div class="card"><h3>실행 이력</h3><div class="tbl-wrap"><table><thead><tr><th>시작</th><th>잡</th><th>상태</th><th class="num">건수</th><th>메시지</th><th>실행자</th></tr></thead><tbody>
       ${d.runs.map(r => `<tr><td class="muted">${esc((r.started_at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(r.job_code)}</td><td>${statusTag(r.status, 1)}</td><td class="num">${num(r.items)}</td><td style="font-size:12px;max-width:420px">${esc(r.message)}</td><td class="muted">${esc(r.triggered_by)}</td></tr>`).join('')}
       </tbody></table></div></div>`;
     if (!w) return;
@@ -573,27 +572,27 @@
     const months = [...new Set(d.monthly.map(m => m.m))];
     const w = canW('revenue');
     v.innerHTML = `<div class="grid g4 kpis">
-        <div class="card kpi accent"><div class="lb">💰 기간 수익 합계</div><div class="v">${won(tot)}</div><span class="d">최근 ${S.days}일</span></div>
-        <div class="card kpi"><div class="lb">🛒 쿠팡 파트너스</div><div class="v">${won(ch.coupang?.commission)}</div><span class="d flat">주문 ${num(ch.coupang?.orders)} · 판매액 ${won(ch.coupang?.gmv)}</span></div>
-        <div class="card kpi"><div class="lb">📢 AdSense</div><div class="v">${won(ch.adsense?.commission)}</div><span class="d flat">광고 수익</span></div>
-        <div class="card kpi"><div class="lb">🏁 쿠팡 최종승인 진행</div><div class="v">${(Math.min(100, d.approval.gmv / d.approval.goal * 100)).toFixed(1)}%</div><div class="prog"><i style="width:${Math.min(100, d.approval.gmv / d.approval.goal * 100)}%"></i></div></div>
+        <div class="card kpi accent"><div class="lb">기간 수익 합계</div><div class="v">${won(tot)}</div><span class="d">최근 ${S.days}일</span></div>
+        <div class="card kpi"><div class="lb">쿠팡 파트너스</div><div class="v">${won(ch.coupang?.commission)}</div><span class="d flat">주문 ${num(ch.coupang?.orders)} · 판매액 ${won(ch.coupang?.gmv)}</span></div>
+        <div class="card kpi"><div class="lb">AdSense</div><div class="v">${won(ch.adsense?.commission)}</div><span class="d flat">광고 수익</span></div>
+        <div class="card kpi"><div class="lb">쿠팡 최종승인 진행</div><div class="v">${(Math.min(100, d.approval.gmv / d.approval.goal * 100)).toFixed(1)}%</div><div class="prog"><i style="width:${Math.min(100, d.approval.gmv / d.approval.goal * 100)}%"></i></div></div>
       </div>
-      <div class="grid g21"><div class="card"><h3>📅 월별 수익</h3><div id="rm"></div></div>
-        <div class="card"><h3>🔗 쇼핑몰별 아웃링크 (우리 측 집계)</h3><div id="ro"></div><p class="muted" style="font-size:12px">제휴사 리포트 클릭 수와 비교해 누락·봇 클릭을 점검하세요.</p></div></div>
-      <div class="card"><h3>🧾 일별 수익 내역 ${w ? '<button class="btn sm primary" id="radd" style="margin-left:10px">＋ 입력 / CSV 붙여넣기</button>' : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>날짜</th><th>채널</th><th class="num">클릭</th><th class="num">주문</th><th class="num">판매액</th><th class="num">수익</th><th>출처</th><th></th></tr></thead><tbody>
+      <div class="grid g21"><div class="card"><h3>월별 수익</h3><div id="rm"></div></div>
+        <div class="card"><h3>쇼핑몰별 아웃링크 (우리 측 집계)</h3><div id="ro"></div><p class="muted" style="font-size:12px">제휴사 리포트 클릭 수와 비교해 누락·봇 클릭을 점검하세요.</p></div></div>
+      <div class="card"><h3>일별 수익 내역 ${w ? '<button class="btn sm primary" id="radd" style="margin-left:8px">＋ 입력 / CSV 붙여넣기</button>' : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>날짜</th><th>채널</th><th class="num">클릭</th><th class="num">주문</th><th class="num">판매액</th><th class="num">수익</th><th>출처</th><th></th></tr></thead><tbody>
       ${d.rows.slice(0, 120).map(r => `<tr><td>${r.date}</td><td>${esc(r.channel)}</td><td class="num">${num(r.clicks)}</td><td class="num">${num(r.orders)}</td><td class="num">${won(r.gmv)}</td><td class="num"><b>${won(r.commission)}</b></td><td>${r.is_demo ? '<span class="tag warn">데모</span>' : `<span class="tag">${esc(r.imported_from || '')}</span>`}</td><td>${w ? `<button class="btn sm danger" data-rdel="${r.id}">삭제</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div>`;
-    const chans = [...new Set(d.monthly.map(m => m.channel))], col = { coupang: '#E52528', adsense: '#fbbc04' };
-    chart.bars($('#rm'), months, chans.map(c => ({ name: c, color: col[c] || '#14b8a6', values: months.map(m => d.monthly.find(x => x.m === m && x.channel === c)?.commission || 0) })), { fmt: won });
+    const chans = [...new Set(d.monthly.map(m => m.channel))], col = { coupang: PAL.main, adsense: PAL.g2 };
+    chart.bars($('#rm'), months, chans.map(c => ({ name: c, color: col[c] || PAL.g3, values: months.map(m => d.monthly.find(x => x.m === m && x.channel === c)?.commission || 0) })), { fmt: won });
     const ob = {}; d.outClicks.forEach(o => { ob[o.source] = (ob[o.source] || 0) + o.n; });
-    chart.hbars($('#ro'), Object.entries(ob).map(([k, n]) => ({ label: SRC[k]?.[0] || k, value: n, color: SRC[k]?.[1] })));
+    chart.hbars($('#ro'), Object.entries(ob).map(([k, n]) => ({ label: SRC[k]?.[0] || k, value: n })));
     if (!w) return;
     $$('[data-rdel]', v).forEach(b => b.onclick = async () => { await DEL('/api/admin/revenue/' + b.dataset.rdel); VIEWS.revenue(v); });
     $('#radd').onclick = () => {
       openDrawer(`<h2>수익 입력</h2><form class="form" id="rf"><label>날짜<input name="date" type="date" required value="${new Date().toISOString().slice(0, 10)}"></label><label>채널<select name="channel"><option value="coupang">쿠팡 파트너스</option><option value="adsense">AdSense</option><option value="naver">네이버 쇼핑커넥트</option><option value="linkprice">링크프라이스</option></select></label>
         <label>클릭<input name="clicks" type="number" value="0"></label><label>주문<input name="orders" type="number" value="0"></label><label>판매액<input name="gmv" type="number" value="0"></label><label>수익<input name="commission" type="number" value="0"></label>
         <div class="full row"><button class="btn primary">저장</button></div></form>
-        <h2 style="margin-top:26px">CSV 붙여넣기</h2><p class="muted">형식: <code>date,channel,clicks,orders,gmv,commission</code> (쿠팡 파트너스 리포트 엑셀에서 복사)</p><textarea id="rcsv" rows="8" style="width:100%" placeholder="2026-10-30,coupang,120,4,98000,2940"></textarea><button class="btn primary" id="rcsvS" style="margin-top:10px">가져오기</button>`);
+        <h2 style="margin-top:24px">CSV 붙여넣기</h2><p class="muted">형식: <code>date,channel,clicks,orders,gmv,commission</code> (쿠팡 파트너스 리포트 엑셀에서 복사)</p><textarea id="rcsv" rows="8" style="width:100%" placeholder="2026-10-30,coupang,120,4,98000,2940"></textarea><button class="btn primary" id="rcsvS" style="margin-top:8px">가져오기</button>`);
       $('#rf').onsubmit = async e => { e.preventDefault(); await POST('/api/admin/revenue', Object.fromEntries(new FormData(e.target))); toast('저장'); closeDrawer(); VIEWS.revenue(v); };
       $('#rcsvS').onclick = async () => {
         const rows = $('#rcsv').value.trim().split(/\r?\n/).map(l => l.split(/[,\t]/).map(s => s.trim())).filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c[0])).map(([date, channel, clicks, orders, gmv, commission]) => ({ date, channel, clicks, orders, gmv: String(gmv).replace(/[^0-9]/g, ''), commission: String(commission).replace(/[^0-9]/g, ''), imported_from: 'csv' }));
@@ -682,7 +681,7 @@
     const unpaid = l.filter(s => s.stage !== 'stopped' && s.stage !== 'review' && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
     const plan = l.filter(s => spStatus(s)[0] === '게시 예약').length;
     if (!live.length && !plan && !unpaid) return;
-    v.insertAdjacentHTML('afterbegin', `<a class="card" href="#/sponsors" style="display:block;margin-bottom:14px;text-decoration:none;border-left:4px solid var(--brand)"><b>🤝 스폰서</b> · 게시 중 ${live.length}건${live.length ? ` · 가장 빠른 종료 D-${soon}` : ''}${plan ? ` · 게시 예약 ${plan}건` : ''} · 미입금 ${won(unpaid)}</a>`);
+    v.insertAdjacentHTML('afterbegin', `<a class="card" href="#/sponsors" style="display:block;margin-bottom:16px;text-decoration:none;border-left:2px solid var(--brand)"><b>스폰서</b> · 게시 중 ${live.length}건${live.length ? ` · 가장 빠른 종료 D-${soon}` : ''}${plan ? ` · 게시 예약 ${plan}건` : ''} · 미입금 ${won(unpaid)}</a>`);
   }
 
   VIEWS.sponsors = async v => {
@@ -696,13 +695,13 @@
     const dupSlug = new Set(l.map(s => s.slug).filter((x, i, a) => x && a.indexOf(x) !== i));
     const bar = s => { if (!s.start || !s.end) return ''; const all = Math.max(1, (Date.parse(s.end) - Date.parse(s.start)) / 864e5 + 1), gone = Math.min(all, Math.max(0, (Date.parse(kday()) - Date.parse(s.start)) / 864e5 + 1)); return `<div class="prog" style="height:8px;margin-top:4px"><i style="width:${(gone / all * 100).toFixed(0)}%"></i></div>`; };
     v.innerHTML = `<div class="grid g4 kpis">
-        <div class="card kpi accent"><div class="lb">📌 게시 중</div><div class="v">${live.length}건</div><span class="d flat">${live.length ? `가장 빠른 종료 D-${soon}` : '지금 올라간 스폰서 글 없음'}</span></div>
-        <div class="card kpi"><div class="lb">🗓 게시 예약</div><div class="v">${st.filter(x => x[0] === '게시 예약').length}건</div></div>
-        <div class="card kpi"><div class="lb">⏳ 미입금</div><div class="v">${won(unpaid)}</div><span class="d flat">진행 확정 이후 건 기준</span></div>
-        <div class="card kpi"><div class="lb">💰 ${year}년 입금 합계</div><div class="v">${won(paidY)}</div></div>
+        <div class="card kpi accent"><div class="lb">게시 중</div><div class="v">${live.length}건</div><span class="d flat">${live.length ? `가장 빠른 종료 D-${soon}` : '지금 올라간 스폰서 글 없음'}</span></div>
+        <div class="card kpi"><div class="lb">게시 예약</div><div class="v">${st.filter(x => x[0] === '게시 예약').length}건</div></div>
+        <div class="card kpi"><div class="lb">미입금</div><div class="v">${won(unpaid)}</div><span class="d flat">진행 확정 이후 건 기준</span></div>
+        <div class="card kpi"><div class="lb">${year}년 입금 합계</div><div class="v">${won(paidY)}</div></div>
       </div>
-      <div class="card"><h3>🤝 스폰서 목록 ${w ? '<button class="btn sm primary" id="spAdd" style="margin-left:10px">＋ 스폰서 추가</button>' : ''} <button class="btn sm" id="spTpl" style="margin-left:6px">📋 회신 양식 복사</button></h3>
-        <p class="muted" style="margin:0 0 10px">게시 승인한 글은 다음 자동 업데이트(오전 7시·오후 6시 전후)에 사이트에 올라가고, 종료일 다음 업데이트에 자동으로 내려가요. 금액·연락처는 사장님만 볼 수 있어요.</p>
+      <div class="card"><h3>스폰서 목록 ${w ? '<button class="btn sm primary" id="spAdd" style="margin-left:8px">＋ 스폰서 추가</button>' : ''} <button class="btn sm" id="spTpl" style="margin-left:8px">회신 양식 복사</button></h3>
+        <p class="muted" style="margin:0 0 8px">게시 승인한 글은 다음 자동 업데이트(오전 7시·오후 6시 전후)에 사이트에 올라가고, 종료일 다음 업데이트에 자동으로 내려가요. 금액·연락처는 사장님만 볼 수 있어요.</p>
         <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num" title="최근 90일, 카테고리 탭 광고 카드가 화면에 보인 횟수 / 카드·상품을 누른 횟수">노출 · 클릭</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
         ${l.length ? l.map((s, i) => `<tr><td><b>${esc(s.advertiser || '(광고주 미정)')}</b>${s.agency ? `<br><span class="muted">${esc(s.agency)}</span>` : ''}</td>
           <td>${esc(s.title || '-')}${s.slug ? `<br><code>/guide/${esc(s.slug)}.html</code>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}` : ''}</td>
@@ -725,12 +724,12 @@
       const ck = s.checks || {}, dis = w ? '' : ' disabled';
       let items = spItems(s.items).map(x => ({ ...x, price: x.price || '' }));
       if (!items.length) items = [{ name: '', price: '', image: '', url: '', intro: '', memo: '' }];
-      const sec = (n, title, desc, inner, cls = '') => `<section class="card sp-sec ${cls}" style="margin:0 0 14px;padding:18px 20px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><b style="width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--panel);display:grid;place-items:center;font-size:13px">${n}</b><div><b style="font-size:15px">${title}</b><div class="muted" style="font-size:12px">${desc}</div></div></div><div class="form" style="margin:0">${inner}</div></section>`;
+      const sec = (n, title, desc, inner, cls = '') => `<section class="card sp-sec ${cls}" style="margin:0 0 16px;padding:16px 20px"><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><b style="width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--panel);display:grid;place-items:center;font-size:13px">${n}</b><div><b style="font-size:14px">${title}</b><div class="muted" style="font-size:12px">${desc}</div></div></div><div class="form" style="margin:0">${inner}</div></section>`;
       const sel = (name, opts, v) => `<select name="${name}"${dis}>${opts.map(([k, t]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
       const months = s.months || (s.start && s.end ? '' : '1');
-      const tierCard = k => `<label class="sp-tier" style="display:block;padding:12px 14px;border-radius:12px;border:${s.tier === k ? '2px solid var(--brand)' : '1px solid var(--line)'};cursor:pointer"><input type="radio" name="tier" value="${k}"${s.tier === k ? ' checked' : ''}${dis} style="margin-right:6px"><b>${SP_TIER[k][0]}</b> <span class="muted">· 상품 ${SP_TIER[k][1]}개까지</span><div class="muted" style="font-size:12px;margin-top:4px">${SP_TIER[k][3]}</div></label>`;
+      const tierCard = k => `<label class="sp-tier" style="display:block;padding:12px 16px;border-radius:12px;border:${s.tier === k ? '2px solid var(--brand)' : '1px solid var(--line)'};cursor:pointer"><input type="radio" name="tier" value="${k}"${s.tier === k ? ' checked' : ''}${dis} style="margin-right:8px"><b>${SP_TIER[k][0]}</b> <span class="muted">· 상품 ${SP_TIER[k][1]}개까지</span><div class="muted" style="font-size:12px;margin-top:4px">${SP_TIER[k][3]}</div></label>`;
       openDrawer(`<h2 style="margin:0 0 4px">${s.id ? '스폰서 수정' : '스폰서 추가'}</h2>
-        <div class="row" style="gap:6px;margin:0 0 14px;flex-wrap:wrap">${['① 계약', '② 광고 상품·노출', '③ 상품', '④ 소개 페이지', '⑤ 미리보기·게시'].map((t, i) => `<a class="btn sm" href="#sps${i + 1}" data-jump="sps${i + 1}">${t}</a>`).join('')}</div>
+        <div class="row" style="gap:8px;margin:0 0 16px;flex-wrap:wrap">${['① 계약', '② 광고 상품·노출', '③ 상품', '④ 소개 페이지', '⑤ 미리보기·게시'].map((t, i) => `<a class="btn sm" href="#sps${i + 1}" data-jump="sps${i + 1}">${t}</a>`).join('')}</div>
         <form id="spf" style="display:block">
         <div id="sps1">${sec(1, '계약', '누구랑, 얼마에, 몇 개월 하기로 했는지. 사장님만 보여요', `
           <label>광고주 * <span class="muted">(광고에 'OO 제공'으로 보여요)</span><input name="advertiser" maxlength="60" value="${esc(s.advertiser)}" placeholder="브랜드명"${dis}></label>
@@ -748,13 +747,13 @@
           <label>종료일 <span class="muted">(이날까지 보이고 다음 날 자동으로 내려가요)</span><input name="end" type="date" value="${esc(s.end)}"${dis}></label>
           <details class="full"><summary class="muted" style="cursor:pointer">문의 확인 체크 (회신 양식의 확인 요청) · ${SP_CHECKS.filter(([k]) => ck[k]).length} / ${SP_CHECKS.length}</summary>${SP_CHECKS.map(([k, t]) => `<label class="aido full"><input type="checkbox" name="ck_${k}"${ck[k] ? ' checked' : ''}${dis}> ${esc(t)}</label>`).join('')}</details>`)}</div>
         <div id="sps2">${sec(2, '광고 상품과 노출', '카테고리 탭 순위 위에 기획전 카드 모양으로 들어가요', `
-          <div class="full" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">${tierCard('basic')}${tierCard('standard')}${tierCard('premium')}</div>
+          <div class="full" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">${tierCard('basic')}${tierCard('standard')}${tierCard('premium')}</div>
           <label>카테고리 *<select name="slot"${dis}><option value="">고르기</option>${Object.entries(CAT).map(([k, t]) => `<option value="${k}"${s.slot === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
           <label>카드 제목 *<input name="title" maxlength="120" value="${esc(s.title)}" placeholder="예: 부모님 설 건강 선물"${dis}></label>
           <label class="full">카드 부제 (80자)<input name="teaser" maxlength="80" value="${esc(s.teaser)}" placeholder="예: 50대가 많이 찾는 건강 선물 세트"${dis}></label>
-          <div class="full" style="background:var(--chip);border-radius:10px;padding:10px 12px"><b style="font-size:12px">기획전 주소 (자동 생성, 고칠 수 없음)</b>
-            <div class="row" style="gap:8px;margin-top:6px"><input readonly id="spLink" value="${s.slug ? 'https://ttorae.com/guide/' + esc(s.slug) + '.html' : '저장하면 자동으로 만들어져요'}" style="flex:1">${s.slug ? '<button type="button" class="btn sm" id="spCopy">복사</button>' : ''}</div>
-            <div class="muted" style="font-size:11px;margin-top:6px">처음 저장할 때 계약 정보와 무작위 값을 섞어 알아볼 수 없는 코드로 만들고, 겹치면 다시 만들어요. 한 번 정해지면 안 바뀌어서 광고주에게 보낸 링크가 안 깨져요. Basic·Standard 는 이 주소로 글을 만들지 않고 관리용 이름으로만 써요.</div></div>`)}</div>
+          <div class="full" style="background:var(--chip);border-radius:8px;padding:8px 12px"><b style="font-size:12px">기획전 주소 (자동 생성, 고칠 수 없음)</b>
+            <div class="row" style="gap:8px;margin-top:8px"><input readonly id="spLink" value="${s.slug ? 'https://ttorae.com/guide/' + esc(s.slug) + '.html' : '저장하면 자동으로 만들어져요'}" style="flex:1">${s.slug ? '<button type="button" class="btn sm" id="spCopy">복사</button>' : ''}</div>
+            <div class="muted" style="font-size:12px;margin-top:8px">처음 저장할 때 계약 정보와 무작위 값을 섞어 알아볼 수 없는 코드로 만들고, 겹치면 다시 만들어요. 한 번 정해지면 안 바뀌어서 광고주에게 보낸 링크가 안 깨져요. Basic·Standard 는 이 주소로 글을 만들지 않고 관리용 이름으로만 써요.</div></div>`)}</div>
         <div id="sps3">${sec(3, '상품', '＋ 상품 추가로 늘려요. ↑↓로 순서를 바꿔요', `<div class="full" id="spItems"></div>${w ? '<button type="button" class="btn full" id="spAddItem" style="border-style:dashed;justify-content:center">＋ 상품 추가</button>' : ''}`)}</div>
         <div id="sps4">${sec(4, '소개 페이지', 'Premium 일 때만 써요. 카드를 누르면 이 페이지가 열려요', `
           <label class="full">대표 이미지 주소 (https 또는 /assets/sponsor/파일)<input name="hero" value="${esc(s.hero)}"${dis}></label>
@@ -763,10 +762,10 @@
           <label class="full">사진 (한 줄에 주소 하나, 6장까지. 소개 아래에 들어가요)<textarea name="photos" rows="3" style="width:100%"${dis}>${esc(s.photos)}</textarea></label>
           <label class="full">고를 때 볼 점 (한 줄에 하나, 선택)<textarea name="points" rows="3" style="width:100%"${dis}>${esc(s.points)}</textarea></label>
           <label class="full">주의할 점 (한 줄에 하나, 선택)<textarea name="cautions" rows="2" style="width:100%"${dis}>${esc(s.cautions)}</textarea></label>
-          <details class="full"><summary class="muted" style="cursor:pointer">추가 본문 (선택, 마크다운)</summary><textarea name="body" rows="8" style="width:100%"${dis}>${esc(s.body)}</textarea><div class="muted" style="font-size:11px">## 소제목, - 목록, **굵게**, [글자](주소). 바깥 링크는 자동으로 광고 링크(sponsored)</div></details>`, 'sp-high')}</div>
+          <details class="full"><summary class="muted" style="cursor:pointer">추가 본문 (선택, 마크다운)</summary><textarea name="body" rows="8" style="width:100%"${dis}>${esc(s.body)}</textarea><div class="muted" style="font-size:12px">## 소제목, - 목록, **굵게**, [글자](주소). 바깥 링크는 자동으로 광고 링크(sponsored)</div></details>`, 'sp-high')}</div>
         <div id="sps5">${sec(5, '미리보기하고 게시', '저장하지 않아도 입력한 대로 바뀌어요. 실제 사이트에는 안 나가요', `<div class="full" id="spPrev"></div><div class="full" id="spCheck"></div><label class="full">메모 (사장님만)<textarea name="memo" rows="2" style="width:100%"${dis}>${esc(s.memo)}</textarea></label>`)}</div>
         <p class="err" id="spErr"></p>
-        ${w ? `<div class="sp-foot-bar" style="position:sticky;bottom:-22px;background:var(--panel);border-top:1px solid var(--line);margin:0 -22px -22px;padding:12px 22px;display:flex;gap:8px;align-items:center">${s.id ? '<button type="button" class="btn danger" id="spDel">삭제</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-close>취소</button><button class="btn" data-save="keep">저장</button><button class="btn primary" data-save="publish">게시 승인하고 저장</button></div>` : ''}
+        ${w ? `<div class="sp-foot-bar" style="position:sticky;bottom:-22px;background:var(--panel);border-top:1px solid var(--line);margin:0 -24px -24px;padding:12px 24px;display:flex;gap:8px;align-items:center">${s.id ? '<button type="button" class="btn danger" id="spDel">삭제</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-close>취소</button><button class="btn" data-save="keep">저장</button><button class="btn primary" data-save="publish">게시 승인하고 저장</button></div>` : ''}
         </form>`, { modal: true });
       const f = $('#spf');
       $$('[data-jump]').forEach(a => a.onclick = e => { e.preventDefault(); $('#' + a.dataset.jump).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
@@ -775,8 +774,8 @@
       const readItems = () => $$('#spItems .sp-item').map(r => Object.fromEntries($$('[data-k]', r).map(n => [n.dataset.k, n.value])));
       const drawItems = () => {
         const max = tier()[1];
-        $('#spItems').innerHTML = items.map((it, i) => { const im = spImg(it.image); return `<div class="sp-item" style="display:grid;grid-template-columns:96px 1fr auto;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:0 0 10px${i >= max ? ';opacity:.45' : ''}">
-          <div><div class="muted" style="font-size:12px;font-weight:700;margin-bottom:6px">${i + 1}번${i >= max ? ' (넘침)' : ''}</div><div class="sp-thumb" style="width:96px;height:96px;border-radius:10px;background:var(--chip) center/cover no-repeat${im ? `;background-image:url('${esc(im)}')` : ''};display:grid;place-items:center;font-size:11px;color:var(--ink3)">${im ? '' : '이미지 주소<br>넣으면 보여요'}</div></div>
+        $('#spItems').innerHTML = items.map((it, i) => { const im = spImg(it.image); return `<div class="sp-item" style="display:grid;grid-template-columns:96px 1fr auto;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:0 0 8px${i >= max ? ';opacity:.45' : ''}">
+          <div><div class="muted" style="font-size:12px;font-weight:700;margin-bottom:8px">${i + 1}번${i >= max ? ' (넘침)' : ''}</div><div class="sp-thumb" style="width:96px;height:96px;border-radius:8px;background:var(--chip) center/cover no-repeat${im ? `;background-image:url('${esc(im)}')` : ''};display:grid;place-items:center;font-size:12px;color:var(--ink3)">${im ? '' : '이미지 주소<br>넣으면 보여요'}</div></div>
           <div class="form" style="margin:0">
             <label>상품명 *<input data-k="name" value="${esc(it.name)}"${dis}></label>
             <label>가격 (원)<input data-k="price" type="number" min="0" step="100" value="${esc(it.price)}"${dis}></label>
@@ -785,7 +784,7 @@
             <label class="full">소개<textarea data-k="intro" rows="2" style="width:100%"${dis}>${esc(it.intro)}</textarea></label>
             <label class="full">요약 메모 (목록·카드에 한 줄)<input data-k="memo" maxlength="80" value="${esc(it.memo)}"${dis}></label>
           </div>
-          ${w ? `<div style="display:flex;flex-direction:column;gap:6px"><button type="button" class="btn sm" data-mv="-1" data-i="${i}" aria-label="위로">↑</button><button type="button" class="btn sm" data-mv="1" data-i="${i}" aria-label="아래로">↓</button><button type="button" class="btn sm danger" data-rm="${i}">삭제</button></div>` : '<span></span>'}
+          ${w ? `<div style="display:flex;flex-direction:column;gap:8px"><button type="button" class="btn sm" data-mv="-1" data-i="${i}" aria-label="위로">↑</button><button type="button" class="btn sm" data-mv="1" data-i="${i}" aria-label="아래로">↓</button><button type="button" class="btn sm danger" data-rm="${i}">삭제</button></div>` : '<span></span>'}
         </div>`; }).join('');
         $('#spAddItem') && ($('#spAddItem').textContent = `＋ 상품 추가 (${items.length} / ${max})`);
       };
@@ -819,7 +818,7 @@
           const card = window.TPSlot.html(x, '/'), two = t[2]
             ? `<main class="art"><p style="background:#fff7e6;border:1px solid #ffd591;border-radius:12px;padding:10px 14px;font-size:14px"><b>광고</b> 이 글은 ${esc(x.advertiser)}로부터 원고료를 받아 작성한 광고입니다.</p><h1>[광고] ${esc(x.title)}</h1><style>${window.TPSlot.PAGE_CSS}</style>${window.TPSlot.page(x, '/')}${String(b.body || '').trim() ? '<p style="color:#888">(추가 본문은 저장하면 사이트에서 마크다운으로 보여요)</p>' : ''}</main>`
             : window.TPSlot.panel(x, '/');
-          $('#spPrev').innerHTML = `<b style="font-size:13px">카테고리 탭 카드 ${b.slot ? '· ' + esc(CAT[b.slot] || '') : ''}</b>${spFrame(card, '/assets/css/app.css', 190)}<b style="font-size:13px;display:block;margin-top:10px">${t[2] ? '카드를 누르면: 소개 페이지' : '카드를 누르면: 오른쪽 상품 목록'}</b>${spFrame(two, t[2] ? '/assets/css/site.css' : '/assets/css/app.css', 420)}`;
+          $('#spPrev').innerHTML = `<b style="font-size:13px">카테고리 탭 카드 ${b.slot ? '· ' + esc(CAT[b.slot] || '') : ''}</b>${spFrame(card, '/assets/css/app.css', 190)}<b style="font-size:13px;display:block;margin-top:8px">${t[2] ? '카드를 누르면: 소개 페이지' : '카드를 누르면: 오른쪽 상품 목록'}</b>${spFrame(two, t[2] ? '/assets/css/site.css' : '/assets/css/app.css', 420)}`;
         }
         $('#spCheck').innerHTML = check(b).map(([c, m]) => `<div style="font-size:12px;font-weight:600;color:var(--${c === 'ok' ? 'ok' : c === 'warn' ? 'warn' : 'bad'})">${c === 'ok' ? '✓' : '!'} ${esc(m)}</div>`).join('');
       };
@@ -882,11 +881,11 @@
         <div class="card kpi"><div class="lb">광고 노출 (자체 집계)</div><div class="v">${num(impr)}</div></div>
         <div class="card kpi"><div class="lb">광고 수익</div><div class="v">${won(rev)}</div></div>
         <div class="card kpi"><div class="lb">페이지 RPM (추정)</div><div class="v">${won(impr ? rev / impr * 1000 : 0)}</div></div></div>
-      <div class="card"><h3>📢 AdSense 연결</h3><form class="form" id="adf"><label>게시자 ID (ca-pub-...)<input name="adsense_client" value="${esc(d.client)}" placeholder="ca-pub-0000000000000000" ${w ? '' : 'disabled'}></label>
+      <div class="card"><h3>AdSense 연결</h3><form class="form" id="adf"><label>게시자 ID (ca-pub-...)<input name="adsense_client" value="${esc(d.client)}" placeholder="ca-pub-0000000000000000" ${w ? '' : 'disabled'}></label>
         <label class="row" style="flex-direction:row;align-items:center;margin-top:20px"><span class="switch"><input type="checkbox" name="adsense_enabled" ${d.enabled ? 'checked' : ''} ${w ? '' : 'disabled'}><span></span></span> 광고 게재</label>
         ${w ? '<div class="full row"><button class="btn primary">저장</button><a class="btn" href="/ads.txt" target="_blank">ads.txt 확인 ↗</a></div>' : ''}</form>
         <p class="muted" style="font-size:12px">게시자 ID를 저장하면 <code>/ads.txt</code> 가 자동 생성되고, 모든 페이지에 AdSense 스크립트가 삽입됩니다. 쿠팡 파트너스 고지 문구는 광고와 별도로 상시 노출됩니다.</p></div>
-      <div class="card"><h3>🧩 광고 슬롯</h3><div class="tbl-wrap"><table><thead><tr><th>슬롯</th><th>위치</th><th>형식</th><th>AdSense 광고 단위 ID</th><th>N개마다</th><th class="num">노출</th><th class="num">클릭</th><th>활성</th><th></th></tr></thead><tbody>
+      <div class="card"><h3>광고 슬롯</h3><div class="tbl-wrap"><table><thead><tr><th>슬롯</th><th>위치</th><th>형식</th><th>AdSense 광고 단위 ID</th><th>N개마다</th><th class="num">노출</th><th class="num">클릭</th><th>활성</th><th></th></tr></thead><tbody>
       ${d.slots.map(s => `<tr data-slot="${s.code}"><td><b>${esc(s.name)}</b><br><code>${s.code}</code></td><td>${esc(s.placement)}</td><td><select data-k="format" ${w ? '' : 'disabled'}>${['auto', 'horizontal', 'rectangle', 'fluid'].map(f => `<option ${s.format === f ? 'selected' : ''}>${f}</option>`).join('')}</select></td>
         <td><input data-k="adsense_slot" value="${esc(s.adsense_slot)}" placeholder="1234567890" style="width:130px" ${w ? '' : 'disabled'}></td><td><input data-k="every_n" type="number" value="${s.every_n}" style="width:64px" ${w ? '' : 'disabled'}></td>
         <td class="num">${num(st[s.code]?.impressions)}</td><td class="num">${num(st[s.code]?.clicks)}</td><td><label class="switch"><input type="checkbox" data-k="enabled" ${s.enabled ? 'checked' : ''} ${w ? '' : 'disabled'}><span></span></label></td><td>${w ? '<button class="btn sm" data-save>저장</button>' : ''}</td></tr>`).join('')}
@@ -907,19 +906,19 @@
     const ts = {}; d.taskStats.forEach(t => { (ts[t.department] ||= {})[t.status] = t.n; });
     const roleL = Object.fromEntries(d.roles.map(r => [r.code, r.label]));
     const allPerms = ['dashboard', 'analytics', 'products', 'keywords', 'curations', 'collectors', 'revenue', 'ads', 'tasks', 'settings', 'logs', 'export'];
-    v.innerHTML = `<div class="card"><h3>🏢 조직도</h3><div class="orgchart"><div class="oc-top">대표 (PO · 경영총괄)</div><div class="oc-line"></div>
+    v.innerHTML = `<div class="card"><h3>조직도</h3><div class="orgchart"><div class="oc-top">대표 (PO · 경영총괄)</div><div class="oc-line"></div>
         <div class="oc-row">${d.departments.filter(x => x.code !== 'exec').map(x => `<div class="oc-node" style="--c:${x.color}">${esc(x.name)}<small>${d.staff.filter(s => s.department === x.code).length}명 · 업무 ${Object.values(ts[x.code] || {}).reduce((a, b) => a + b, 0)}</small></div>`).join('')}</div></div></div>
-      <div class="grid g4">${d.departments.map(x => `<div class="card dept" style="--c:${x.color}"><h3>${esc(x.name)}</h3><p style="margin:0 0 8px;font-size:13px">${esc(x.mission)}</p><p class="muted" style="font-size:12px;margin:0 0 10px">KPI: ${esc(x.kpi)}</p>
-        ${d.staff.filter(s => s.department === x.code).map(s => `<div class="mem ${s.active ? '' : 'off'}"><span class="av">${esc(s.name.slice(0, 1))}</span><span style="flex:1">${esc(s.title || s.name)}<br><span class="muted" style="font-size:11px">${esc(roleL[s.role])}${s.active ? '' : ' · 채용 예정(TO)'}</span></span></div>`).join('')}
+      <div class="grid g4">${d.departments.map(x => `<div class="card dept" style="--c:${x.color}"><h3>${esc(x.name)}</h3><p style="margin:0 0 8px;font-size:13px">${esc(x.mission)}</p><p class="muted" style="font-size:12px;margin:0 0 8px">KPI: ${esc(x.kpi)}</p>
+        ${d.staff.filter(s => s.department === x.code).map(s => `<div class="mem ${s.active ? '' : 'off'}"><span class="av">${esc(s.name.slice(0, 1))}</span><span style="flex:1">${esc(s.title || s.name)}<br><span class="muted" style="font-size:12px">${esc(roleL[s.role])}${s.active ? '' : ' · 채용 예정(TO)'}</span></span></div>`).join('')}
         <div class="row" style="margin-top:8px">${Object.entries(STATUS).map(([k, n]) => `<span class="tag">${n} ${ts[x.code]?.[k] || 0}</span>`).join('')}</div></div>`).join('')}</div>
-      <div class="card"><h3>👤 직원 계정 ${w ? '<button class="btn sm primary" id="snew" style="margin-left:10px">＋ 계정 발급</button>' : ''}<span class="sub">비활성 계정 = 채용 예정 TO (로그인 불가)</span></h3><div class="tbl-wrap"><table><thead><tr><th>이름</th><th>이메일</th><th>부서</th><th>직무</th><th>역할(권한)</th><th>최근 로그인</th><th>활성</th><th></th></tr></thead><tbody>
+      <div class="card"><h3>직원 계정 ${w ? '<button class="btn sm primary" id="snew" style="margin-left:8px">＋ 계정 발급</button>' : ''}<span class="sub">비활성 계정 = 채용 예정 TO (로그인 불가)</span></h3><div class="tbl-wrap"><table><thead><tr><th>이름</th><th>이메일</th><th>부서</th><th>직무</th><th>역할(권한)</th><th>최근 로그인</th><th>활성</th><th></th></tr></thead><tbody>
       ${d.staff.map(s => `<tr data-sid="${s.id}"><td><b>${esc(s.name)}</b></td><td class="muted">${esc(s.email)}</td><td>${esc(d.departments.find(x => x.code === s.department)?.name || '-')}</td><td>${esc(s.title || '')}</td>
         <td>${w && s.role !== 'owner' ? `<select data-role>${d.roles.filter(r => r.code !== 'owner').map(r => `<option value="${r.code}" ${s.role === r.code ? 'selected' : ''}>${r.label}</option>`).join('')}</select>` : `<span class="tag">${esc(roleL[s.role])}</span>`}</td>
         <td class="muted">${ago(s.last_login_at)}</td><td><label class="switch"><input type="checkbox" data-act ${s.active ? 'checked' : ''} ${w && s.role !== 'owner' ? '' : 'disabled'}><span></span></label></td><td>${w && s.role !== 'owner' ? '<button class="btn sm" data-reset>비번 재발급</button>' : ''}</td></tr>`).join('')}
       </tbody></table></div></div>
-      <div class="card"><h3>🔐 역할별 권한 매트릭스</h3><div class="tbl-wrap"><table class="perm"><thead><tr><th>역할</th>${allPerms.map(p => `<th>${p}</th>`).join('')}</tr></thead><tbody>
-      ${d.roles.map(r => `<tr><td>${esc(r.label)}</td>${allPerms.map(p => { const all = r.perms.includes('*'); const wr = all || r.perms.includes(p + '.write'); const rd = wr || r.perms.includes(p); return `<td>${wr ? '✏️' : rd ? '👁️' : '·'}</td>`; }).join('')}</tr>`).join('')}
-      </tbody></table></div><p class="muted" style="font-size:12px">✏️ 읽기+쓰기 · 👁️ 읽기 · 직원 계정 발급/권한 변경은 대표·총괄 관리자만 가능</p></div>`;
+      <div class="card"><h3>역할별 권한 매트릭스</h3><div class="tbl-wrap"><table class="perm"><thead><tr><th>역할</th>${allPerms.map(p => `<th>${p}</th>`).join('')}</tr></thead><tbody>
+      ${d.roles.map(r => `<tr><td>${esc(r.label)}</td>${allPerms.map(p => { const all = r.perms.includes('*'); const wr = all || r.perms.includes(p + '.write'); const rd = wr || r.perms.includes(p); return `<td>${wr ? '쓰기' : rd ? '보기' : '·'}</td>`; }).join('')}</tr>`).join('')}
+      </tbody></table></div><p class="muted" style="font-size:12px">읽기+쓰기 · 읽기 · 직원 계정 발급/권한 변경은 대표·총괄 관리자만 가능</p></div>`;
     if (!w) return;
     $('#snew').onclick = () => {
       openDrawer(`<h2>직원 계정 발급</h2><form class="form" id="sf"><label>이름<input name="name" required></label><label>이메일<input name="email" type="email" required></label>
@@ -940,13 +939,13 @@
   //  전체:   admin/main/feedback 컬렉션 {msg, by, at, done, reply, reply_at}
   const fbTime = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); };
   const fbOpen = t => (t.comments || []).filter(c => c.by === 'owner' && !c.done).length;
-  const fbThread = list => (list || []).length ? `<ul class="fbt">${list.map(c => `<li class="${c.by === 'ai' ? 'ai' : 'me'}"><b>${c.by === 'ai' ? '🤖 AI' : '🙋 사장님'}</b> <span class="muted">${esc(fbTime(c.at))}${c.by === 'owner' ? (c.done ? ' · 반영됨' : ' · 반영 대기') : ''}</span><p>${esc(c.msg)}</p></li>`).join('')}</ul>` : '<p class="muted" style="font-size:12px;margin:6px 0">아직 피드백이 없어요.</p>';
+  const fbThread = list => (list || []).length ? `<ul class="fbt">${list.map(c => `<li class="${c.by === 'ai' ? 'ai' : 'me'}"><b>${c.by === 'ai' ? 'AI' : '사장님'}</b> <span class="muted">${esc(fbTime(c.at))}${c.by === 'owner' ? (c.done ? ' · 반영됨' : ' · 반영 대기') : ''}</span><p>${esc(c.msg)}</p></li>`).join('')}</ul>` : '<p class="muted" style="font-size:12px;margin:8px 0">아직 피드백이 없어요.</p>';
   // ---------- 업무 보드 (2026-11-02: AI 운영 연동 / 2026-11-03: 피드백) ----------
   //  필드: title, body, department, priority, status, start_date, due_date, assignee_id
   //        ai_do(사장님이 AI에게 지시), ai_rec(AI 추천 업무), ai_state(queued|working|needs_input|done), ai_note(AI 최근 메모),
   //        ai_log([{at,msg}]), related([id]), parent_id, triaged_at(AI가 부서·기간 정리한 시각), created_by(owner|ai),
   //        comments([{at, by:'owner'|'ai', msg, done}]) ← 사장님 피드백과 AI 답변
-  const AIST = { queued: ['🤖 대기', 'info'], working: ['🤖 AI 진행중', 'warn'], needs_input: ['🙋 확인 필요', 'bad'], done: ['🤖 AI 완료', 'ok'] };
+  const AIST = { queued: ['대기', 'info'], working: ['AI 진행중', 'warn'], needs_input: ['확인 필요', 'bad'], done: ['AI 완료', 'ok'] };
   const PRANK = { urgent: 0, high: 1, normal: 2, low: 3 };
   VIEWS.tasks = async v => {
     const [list, org, gfb] = await Promise.all([GET('/api/admin/tasks'), GET('/api/admin/org'), GET('/api/admin/feedback').catch(() => [])]);
@@ -958,28 +957,28 @@
       const body = t.body || '', note = t.ai_note || '';
       const fo = fbOpen(t), fn = (t.comments || []).length;
       return `<div class="tk${t.ai_rec ? ' airec' : ''}" draggable="${w}" data-tid="${t.id}" data-dept="${t.department || ''}" style="--c:${t.color || 'var(--line)'}">
-        ${t.ai_rec ? '<span class="tag ai">🤖 AI 추천</span>' : ''}<b>${esc(t.title)}</b>
-        <div class="row"><span class="tag ${PRIO[t.priority]?.[1] || ''}">${PRIO[t.priority]?.[0] || '보통'}</span><span class="tag">${esc(t.dept || '부서 미정')}</span>${t.assignee ? `<span class="tag info">${esc(t.assignee)}</span>` : ''}${t.start_date || t.due_date ? `<span class="tag">📅 ${esc(t.start_date || '')}~${esc(t.due_date || '')}</span>` : ''}${ai ? `<span class="tag ${ai[1]}">${ai[0]}</span>` : ''}${rel.length ? `<span class="tag" title="${esc(rel.map(id => byId[id].title).join(' / '))}">🔗 연관 ${rel.length}</span>` : ''}${fo ? `<span class="tag warn">💬 피드백 반영 대기 ${fo}</span>` : fn ? `<span class="tag">💬 ${fn}</span>` : ''}${!t.triaged_at && t.status !== 'done' && t.status !== 'hold' ? '<span class="tag">⏳ AI 정리 대기</span>' : ''}</div>
+        ${t.ai_rec ? '<span class="tag ai">AI 추천</span>' : ''}<b>${esc(t.title)}</b>
+        <div class="row"><span class="tag ${PRIO[t.priority]?.[1] || ''}">${PRIO[t.priority]?.[0] || '보통'}</span><span class="tag">${esc(t.dept || '부서 미정')}</span>${t.assignee ? `<span class="tag info">${esc(t.assignee)}</span>` : ''}${t.start_date || t.due_date ? `<span class="tag">${esc(t.start_date || '')}~${esc(t.due_date || '')}</span>` : ''}${ai ? `<span class="tag ${ai[1]}">${ai[0]}</span>` : ''}${rel.length ? `<span class="tag" title="${esc(rel.map(id => byId[id].title).join(' / '))}">연관 ${rel.length}</span>` : ''}${fo ? `<span class="tag warn">피드백 반영 대기 ${fo}</span>` : fn ? `<span class="tag">${fn}</span>` : ''}${!t.triaged_at && t.status !== 'done' && t.status !== 'hold' ? '<span class="tag">AI 정리 대기</span>' : ''}</div>
         ${body ? `<p>${esc(body.length > 140 ? body.slice(0, 140) + '…' : body)}</p>` : ''}
-        ${note ? `<p class="ainote">🤖 ${esc(note.length > 160 ? note.slice(0, 160) + '…' : note)}</p>` : ''}
-        <div class="tk-act">${w && t.status !== 'done' ? `<label class="aido" title="체크하면 AI가 다음 확인 시간에 이 업무를 진행해요"><input type="checkbox" data-aido="${t.id}" ${t.ai_do ? 'checked' : ''}> 🤖 AI에게 맡기기</label>` : '<span></span>'}${w ? `<button type="button" class="btn sm fbbtn" data-fb="${t.id}">💬 피드백</button>` : ''}</div>
+        ${note ? `<p class="ainote">${esc(note.length > 160 ? note.slice(0, 160) + '…' : note)}</p>` : ''}
+        <div class="tk-act">${w && t.status !== 'done' ? `<label class="aido" title="체크하면 AI가 다음 확인 시간에 이 업무를 진행해요"><input type="checkbox" data-aido="${t.id}" ${t.ai_do ? 'checked' : ''}> AI에게 맡기기</label>` : '<span></span>'}${w ? `<button type="button" class="btn sm fbbtn" data-fb="${t.id}">피드백</button>` : ''}</div>
       </div>`;
     };
     const gOpen = gfb.filter(f => f.by === 'owner' && !f.done).length;
     const holdL = list.filter(t => t.status === 'hold').sort((a, b) => (PRANK[a.priority] ?? 2) - (PRANK[b.priority] ?? 2));
     v.innerHTML = `<div class="card"><div class="toolbar"><select id="tdept"><option value="">전체 부서</option>${org.departments.map(x => `<option value="${x.code}">${esc(x.name)}</option>`).join('')}</select>
-      <select id="tai"><option value="">전체 업무</option><option value="rec">🤖 AI 추천만</option><option value="do">🤖 AI에게 맡긴 것</option><option value="need">🙋 확인 필요</option><option value="fb">💬 피드백 반영 대기</option></select>
-      <span class="sp"></span>${w ? `<button class="btn" id="gfbBtn">💬 AI에게 전체 피드백${gOpen ? ` <span class="tag warn">${gOpen}</span>` : ''}</button><button class="btn primary" id="tnew">＋ 업무 추가</button>` : ''}</div>
-      <p class="muted" style="font-size:12px;margin:8px 2px 0">업무를 추가해두면 AI가 확인 시간(매일 12:40 · 16:40 · 21:40)에 부서·기간·우선순위·연관 업무를 정리해요. <b>🤖 AI에게 맡기기</b>를 체크하면 다음 확인 시간에 AI가 진행해요. 카드의 <b>💬 피드백</b>에 적어두시면 AI가 다음 확인 때 읽고 반영한 뒤 답을 달아요. <b>🤖 AI 추천</b>은 AI가 제안한 업무예요. 당장 안 할 업무는 아래 <b>⏸ 보류</b>로 끌어다 두면 할 일 목록에서 빠져요. (AI 확인은 사장님 PC의 Aside가 켜져 있을 때만 돌아요)</p></div>
+      <select id="tai"><option value="">전체 업무</option><option value="rec">AI 추천만</option><option value="do">AI에게 맡긴 것</option><option value="need">확인 필요</option><option value="fb">피드백 반영 대기</option></select>
+      <span class="sp"></span>${w ? `<button class="btn" id="gfbBtn">AI에게 전체 피드백${gOpen ? ` <span class="tag warn">${gOpen}</span>` : ''}</button><button class="btn primary" id="tnew">＋ 업무 추가</button>` : ''}</div>
+      <p class="muted" style="font-size:12px;margin:8px 4px 0">업무를 추가해두면 AI가 확인 시간(매일 12:40 · 16:40 · 21:40)에 부서·기간·우선순위·연관 업무를 정리해요. <b>AI에게 맡기기</b>를 체크하면 다음 확인 시간에 AI가 진행해요. 카드의 <b>피드백</b>에 적어두시면 AI가 다음 확인 때 읽고 반영한 뒤 답을 달아요. <b>AI 추천</b>은 AI가 제안한 업무예요. 당장 안 할 업무는 아래 <b>보류</b>로 끌어다 두면 할 일 목록에서 빠져요. (AI 확인은 사장님 PC의 Aside가 켜져 있을 때만 돌아요)</p></div>
       <div class="kanban">${Object.entries(STATUS).filter(([k]) => k !== 'hold').map(([k, n]) => `<div class="col" data-col="${k}"><h4>${n}<span class="muted">${list.filter(t => t.status === k).length}</span></h4>${list.filter(t => t.status === k).sort((a, b) => (PRANK[a.priority] ?? 2) - (PRANK[b.priority] ?? 2)).map(card).join('')}</div>`).join('')}</div>
-      <details class="col holdbox" data-col="hold" ${localStorage.getItem('tp_hold_open') === '1' ? 'open' : ''}><summary>⏸ 보류 <span class="tag">${holdL.length}</span><span class="muted">당장은 안 하지만 나중에 다시 볼 업무예요. 카드를 여기로 끌어다 놓으면 보류돼요 (눌러서 펼치기).</span></summary><div class="holdgrid">${holdL.map(card).join('') || '<p class="muted" style="font-size:12px;margin:0">보류된 업무가 없어요.</p>'}</div></details>`;
+      <details class="col holdbox" data-col="hold" ${localStorage.getItem('tp_hold_open') === '1' ? 'open' : ''}><summary>보류 <span class="tag">${holdL.length}</span><span class="muted">당장은 안 하지만 나중에 다시 볼 업무예요. 카드를 여기로 끌어다 놓으면 보류돼요 (눌러서 펼치기).</span></summary><div class="holdgrid">${holdL.map(card).join('') || '<p class="muted" style="font-size:12px;margin:0">보류된 업무가 없어요.</p>'}</div></details>`;
     const hb = $('.holdbox', v); if (hb) hb.ontoggle = () => localStorage.setItem('tp_hold_open', hb.open ? '1' : '0');
     const applyFilter = () => { const dp = $('#tdept').value, ai = $('#tai').value; $$('.tk', v).forEach(el => { const t = byId[el.dataset.tid]; el.hidden = !!((dp && el.dataset.dept !== dp) || (ai === 'rec' && !t.ai_rec) || (ai === 'do' && !t.ai_do) || (ai === 'need' && t.ai_state !== 'needs_input') || (ai === 'fb' && !fbOpen(t))); }); };
     $('#tdept').onchange = applyFilter; $('#tai').onchange = applyFilter;
     if (!w) return;
     $$('input[data-aido]', v).forEach(cb => {
       cb.onclick = e => e.stopPropagation();
-      cb.onchange = async e => { const on = e.target.checked; await PATCH('/api/admin/tasks/' + e.target.dataset.aido, on ? { ai_do: true, ai_state: 'queued' } : { ai_do: false, ai_state: '' }); toast(on ? '🤖 AI에게 맡겼어요 (다음 확인 시간에 진행)' : 'AI 지시 취소'); VIEWS.tasks(v); };
+      cb.onchange = async e => { const on = e.target.checked; await PATCH('/api/admin/tasks/' + e.target.dataset.aido, on ? { ai_do: true, ai_state: 'queued' } : { ai_do: false, ai_state: '' }); toast(on ? 'AI에게 맡겼어요 (다음 확인 시간에 진행)' : 'AI 지시 취소'); VIEWS.tasks(v); };
     });
     $$('[data-fb]', v).forEach(b => { b.onclick = e => { e.stopPropagation(); taskForm(byId[b.dataset.fb], true); }; });
     let drag = null;
@@ -991,18 +990,18 @@
     });
     // 전체 피드백 (특정 업무가 아닌 운영 전반)
     $('#gfbBtn').onclick = () => {
-      openDrawer(`<h2>💬 AI에게 전체 피드백</h2><p class="muted" style="font-size:13px">업무 하나가 아니라 운영 전반에 대한 의견·지시를 남겨주세요. AI가 다음 확인 시간에 읽고 반영한 뒤 답을 달아요.</p>
+      openDrawer(`<h2>AI에게 전체 피드백</h2><p class="muted" style="font-size:13px">업무 하나가 아니라 운영 전반에 대한 의견·지시를 남겨주세요. AI가 다음 확인 시간에 읽고 반영한 뒤 답을 달아요.</p>
         <form class="form" id="gff"><label class="full">내용<textarea name="msg" rows="4" required placeholder="예: 앞으로 블로그 글은 저녁 8시에 올리는 걸로 맞춰줘"></textarea></label><div class="full row"><button class="btn primary">남기기</button></div></form>
-        <div class="fbg">${gfb.length ? gfb.slice(0, 40).map(f => `<div class="fbg-i"><div><b>🙋 사장님</b> <span class="muted">${esc(fbTime(f.at))} · ${f.done ? '반영됨' : '반영 대기'}</span></div><p>${esc(f.msg)}</p>${f.reply ? `<div class="fbg-r"><b>🤖 AI</b> <span class="muted">${esc(fbTime(f.reply_at))}</span><p>${esc(f.reply)}</p></div>` : ''}</div>`).join('') : '<p class="muted">아직 남긴 피드백이 없어요.</p>'}</div>`);
-      $('#gff').onsubmit = async e => { e.preventDefault(); const msg = new FormData(e.target).get('msg').trim(); if (!msg) return; await POST('/api/admin/feedback', { msg }); toast('💬 남겼어요 (다음 확인 시간에 반영)'); closeDrawer(); VIEWS.tasks(v); };
+        <div class="fbg">${gfb.length ? gfb.slice(0, 40).map(f => `<div class="fbg-i"><div><b>사장님</b> <span class="muted">${esc(fbTime(f.at))} · ${f.done ? '반영됨' : '반영 대기'}</span></div><p>${esc(f.msg)}</p>${f.reply ? `<div class="fbg-r"><b>AI</b> <span class="muted">${esc(fbTime(f.reply_at))}</span><p>${esc(f.reply)}</p></div>` : ''}</div>`).join('') : '<p class="muted">아직 남긴 피드백이 없어요.</p>'}</div>`);
+      $('#gff').onsubmit = async e => { e.preventDefault(); const msg = new FormData(e.target).get('msg').trim(); if (!msg) return; await POST('/api/admin/feedback', { msg }); toast('남겼어요 (다음 확인 시간에 반영)'); closeDrawer(); VIEWS.tasks(v); };
     };
     const taskForm = (t, focusFb) => {
       t = t || { title: '', body: '', department: '', priority: 'normal', status: 'todo' };
       const rel = (t.related || []).filter(id => byId[id]);
       const log = (t.ai_log || []).slice(-12).reverse();
-      openDrawer(`<h2>${t.id ? '업무 편집' : '업무 추가'}${t.ai_rec ? ' <span class="tag ai">🤖 AI 추천</span>' : ''}</h2>
-        ${t.id ? `<div class="fbbox" id="fbbox"><b style="font-size:13px">💬 피드백</b> <span class="muted" style="font-size:12px">적어두시면 AI가 다음 확인 때 읽고 반영한 뒤 답을 달아요</span>${fbThread(t.comments)}
-          <form id="fbf" class="fbf"><textarea name="msg" rows="3" required placeholder="AI에게 이 업무에 대한 피드백·지시를 남겨주세요"></textarea><button class="btn primary">💬 남기기</button></form></div>` : ''}
+      openDrawer(`<h2>${t.id ? '업무 편집' : '업무 추가'}${t.ai_rec ? ' <span class="tag ai">AI 추천</span>' : ''}</h2>
+        ${t.id ? `<div class="fbbox" id="fbbox"><b style="font-size:13px">피드백</b> <span class="muted" style="font-size:12px">적어두시면 AI가 다음 확인 때 읽고 반영한 뒤 답을 달아요</span>${fbThread(t.comments)}
+          <form id="fbf" class="fbf"><textarea name="msg" rows="3" required placeholder="AI에게 이 업무에 대한 피드백·지시를 남겨주세요"></textarea><button class="btn primary">남기기</button></form></div>` : ''}
         <form class="form" id="tf"><label class="full">제목<input name="title" value="${esc(t.title)}" required></label>
         <label>부서<select name="department"><option value="">AI가 정해줘</option>${org.departments.map(x => `<option value="${x.code}" ${t.department === x.code ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
         <label>담당자<select name="assignee_id"><option value="">미지정</option>${org.staff.filter(s => s.active).map(s => `<option value="${s.id}" ${t.assignee_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
@@ -1011,15 +1010,15 @@
         <label>시작일<input type="date" name="start_date" value="${esc(t.start_date || '')}"></label>
         <label>마감일<input type="date" name="due_date" value="${esc(t.due_date || '')}"></label>
         <label class="full">내용<textarea name="body" rows="5" placeholder="대충 적어두면 AI가 부서·기간·우선순위를 정리해요">${esc(t.body || '')}</textarea></label>
-        <label class="full aido"><input type="checkbox" name="ai_do" ${t.ai_do ? 'checked' : ''}> 🤖 AI에게 맡기기 (다음 확인 시간에 AI가 진행)</label>
-        ${rel.length ? `<div class="full"><b style="font-size:12px">🔗 연관 업무</b><ul style="margin:4px 0 0;padding-left:18px;font-size:12px">${rel.map(id => `<li>${esc(byId[id].title)} <span class="muted">(${STATUS[byId[id].status] || ''})</span></li>`).join('')}</ul></div>` : ''}
-        ${t.ai_note || log.length ? `<div class="full ailog"><b style="font-size:12px">🤖 AI 메모</b>${t.ai_note ? `<p>${esc(t.ai_note)}</p>` : ''}${log.length ? `<ul>${log.map(x => `<li><span class="muted">${esc(fbTime(x.at))}</span> ${esc(x.msg)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+        <label class="full aido"><input type="checkbox" name="ai_do" ${t.ai_do ? 'checked' : ''}> AI에게 맡기기 (다음 확인 시간에 AI가 진행)</label>
+        ${rel.length ? `<div class="full"><b style="font-size:12px">연관 업무</b><ul style="margin:4px 0 0;padding-left:16px;font-size:12px">${rel.map(id => `<li>${esc(byId[id].title)} <span class="muted">(${STATUS[byId[id].status] || ''})</span></li>`).join('')}</ul></div>` : ''}
+        ${t.ai_note || log.length ? `<div class="full ailog"><b style="font-size:12px">AI 메모</b>${t.ai_note ? `<p>${esc(t.ai_note)}</p>` : ''}${log.length ? `<ul>${log.map(x => `<li><span class="muted">${esc(fbTime(x.at))}</span> ${esc(x.msg)}</li>`).join('')}</ul>` : ''}</div>` : ''}
         <div class="full row"><button class="btn primary">저장</button><button type="button" class="btn" data-close>닫기</button>${t.id ? '<button type="button" class="btn danger" id="tdel">삭제</button>' : ''}</div></form>`);
       if (focusFb && $('#fbbox')) { $('#fbbox').scrollIntoView({ block: 'start' }); $('#fbf textarea').focus(); }
       $('#fbf') && ($('#fbf').onsubmit = async e => {
         e.preventDefault(); const msg = new FormData(e.target).get('msg').trim(); if (!msg) return;
         await PATCH('/api/admin/tasks/' + t.id, { comments: [...(t.comments || []), { at: new Date().toISOString(), by: 'owner', msg, done: false }] });
-        toast('💬 피드백 남겼어요 (다음 확인 시간에 AI가 반영)'); closeDrawer(); VIEWS.tasks(v);
+        toast('피드백 남겼어요 (다음 확인 시간에 AI가 반영)'); closeDrawer(); VIEWS.tasks(v);
       });
       $('#tf').onsubmit = async e => {
         e.preventDefault(); const fd = new FormData(e.target); const f = Object.fromEntries(fd);
@@ -1038,12 +1037,12 @@
     const d = await GET('/api/admin/settings');
     const s = d.settings;
     const L = { site_name: '사이트 이름', site_tagline: '슬로건', site_url: '사이트 URL (sitemap/OG)', disclosure: '제휴 고지 문구 (필수)', price_notice: '가격 안내 문구', coupang_sub_id: '쿠팡 파트너스 subId', contact_email: '문의 이메일', ga_measurement_id: 'GA4 측정 ID' };
-    v.innerHTML = `<div class="grid g21"><div class="card"><h3>⚙️ 사이트 설정</h3><form class="form" id="sf">${Object.entries(L).map(([k, l]) => `<label class="${['disclosure', 'price_notice'].includes(k) ? 'full' : ''}">${l}<input name="${k}" value="${esc(s[k])}"></label>`).join('')}
+    v.innerHTML = `<div class="grid g21"><div class="card"><h3>사이트 설정</h3><form class="form" id="sf">${Object.entries(L).map(([k, l]) => `<label class="${['disclosure', 'price_notice'].includes(k) ? 'full' : ''}">${l}<input name="${k}" value="${esc(s[k])}"></label>`).join('')}
         <label class="row" style="flex-direction:row;align-items:center"><span class="switch"><input type="checkbox" name="maintenance" ${s.maintenance ? 'checked' : ''}><span></span></span> 점검 모드 (공개 페이지 503)</label>
         <div class="full row"><button class="btn primary">저장</button></div></form></div>
-      <div class="card"><h3>🖥️ 시스템</h3><div class="list">${Object.entries(d.system).map(([k, val]) => `<div class="li">${k}<span class="sp"></span><code>${esc(String(val))}</code></div>`).join('')}</div>
-        <h3 style="margin-top:20px">🧪 데모 데이터</h3><p class="muted" style="font-size:13px">대시보드 시연용 가상 트래픽/수익 데이터를 삭제합니다. 실제 운영 데이터는 유지됩니다.</p><button class="btn danger" id="purge">데모 데이터 삭제</button>
-        <h3 style="margin-top:20px">🔑 내 비밀번호 변경</h3><form class="form" id="pwf"><label class="full">현재 비밀번호<input type="password" name="current" required></label><label class="full">새 비밀번호 (10자 이상)<input type="password" name="next" required minlength="10"></label><div class="full"><button class="btn">변경</button></div></form></div></div>`;
+      <div class="card"><h3>시스템</h3><div class="list">${Object.entries(d.system).map(([k, val]) => `<div class="li">${k}<span class="sp"></span><code>${esc(String(val))}</code></div>`).join('')}</div>
+        <h3 style="margin-top:20px">데모 데이터</h3><p class="muted" style="font-size:13px">대시보드 시연용 가상 트래픽/수익 데이터를 삭제합니다. 실제 운영 데이터는 유지됩니다.</p><button class="btn danger" id="purge">데모 데이터 삭제</button>
+        <h3 style="margin-top:20px">내 비밀번호 변경</h3><form class="form" id="pwf"><label class="full">현재 비밀번호<input type="password" name="current" required></label><label class="full">새 비밀번호 (10자 이상)<input type="password" name="next" required minlength="10"></label><div class="full"><button class="btn">변경</button></div></form></div></div>`;
     if (STATIC && STATIC.__fb) { $$('#sf input, #sf button, #purge, #pwf input, #pwf button', v).forEach(x => { x.disabled = true; x.title = '정적 사이트에서는 지원하지 않는 기능이에요'; }); } $('#sf').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.maintenance = !!f.maintenance; try { await PUT('/api/admin/settings', f); toast('저장했습니다'); } catch (er) { toast(er.message); } };
     $('#purge').onclick = async () => { if (!confirm('데모 데이터를 모두 삭제할까요?')) return; const r = await POST('/api/admin/demo/purge'); toast(`이벤트 ${num(r.events)} · 수익 ${num(r.revenue)}건 삭제`); };
     $('#pwf').onsubmit = async e => { e.preventDefault(); try { await POST('/api/admin/password', Object.fromEntries(new FormData(e.target))); toast('비밀번호 변경됨'); e.target.reset(); } catch (er) { toast(er.message); } };
@@ -1072,7 +1071,7 @@
     const [list, tasks, org] = await Promise.all([GET('/api/admin/logs?limit=200'), GET('/api/admin/tasks').catch(() => []), GET('/api/admin/org').catch(() => ({ departments: [] }))]);
     const tname = Object.fromEntries(tasks.map(t => [String(t.id), t.title]));
     const dname = c => (org.departments || []).find(d => d.code === c)?.name || c;
-    const who = l => String(l.action || '').startsWith('ai_') ? '🤖 AI' : esc(l.name || '-');
+    const who = l => String(l.action || '').startsWith('ai_') ? 'AI' : esc(l.name || '-');
     const summary = l => {
       const d = logParse(l.detail);
       if (!d) return esc(String(l.detail || '').slice(0, 90)) + (String(l.detail || '').length > 90 ? '…' : '');
@@ -1080,13 +1079,13 @@
       if (!ks.length) return '<span class="muted">세부 변경 없음</span>';
       return ks.slice(0, 4).map(k => `<span class="lg-kv"><b>${esc(LOG_FIELD[k] || k)}</b> ${esc(logVal(k, d[k], dname))}</span>`).join(' ') + (ks.length > 4 ? ` <span class="muted">외 ${ks.length - 4}개</span>` : '');
     };
-    v.innerHTML = `<div class="card"><h3>📜 감사 로그 <span class="sub">누가 · 언제 · 무엇을 · 행을 누르면 상세</span></h3><div class="tbl-wrap"><table class="logtbl"><thead><tr><th>시간</th><th>누가</th><th>무엇을</th><th>대상</th><th>내용</th></tr></thead><tbody>
+    v.innerHTML = `<div class="card"><h3>감사 로그 <span class="sub">누가 · 언제 · 무엇을 · 행을 누르면 상세</span></h3><div class="tbl-wrap"><table class="logtbl"><thead><tr><th>시간</th><th>누가</th><th>무엇을</th><th>대상</th><th>내용</th></tr></thead><tbody>
       ${list.map((l, i) => `<tr data-li="${i}" class="clk"><td class="muted" style="white-space:nowrap">${esc(fbTime(l.created_at))}</td><td style="white-space:nowrap">${who(l)}</td><td><span class="tag">${esc(LOG_ACT[l.action] || l.action)}</span></td><td style="max-width:220px">${esc(tname[l.target] || l.target || '-')}</td><td style="font-size:12px;max-width:420px">${summary(l)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">기록 없음</td></tr>'}
       </tbody></table></div></div>`;
     $$('tr[data-li]', v).forEach(tr => tr.onclick = () => {
       const l = list[+tr.dataset.li], d = logParse(l.detail);
-      const rows = d ? Object.entries(d).filter(([k]) => k !== 'ai_log').map(([k, val]) => `<tr><th>${esc(LOG_FIELD[k] || k)}</th><td>${k === 'comments' && Array.isArray(val) ? val.map(c => `<div>${c.by === 'ai' ? '🤖' : '🙋'} ${esc(c.msg)}</div>`).join('') : esc(typeof val === 'string' ? (['status', 'priority', 'department', 'ai_state'].includes(k) ? logVal(k, val, dname) : val) : typeof val === 'boolean' ? (val ? '켬' : '끔') : JSON.stringify(val))}</td></tr>`).join('') : `<tr><th>내용</th><td>${esc(l.detail || '')}</td></tr>`;
-      openDrawer(`<h2>📜 ${esc(LOG_ACT[l.action] || l.action)}</h2>
+      const rows = d ? Object.entries(d).filter(([k]) => k !== 'ai_log').map(([k, val]) => `<tr><th>${esc(LOG_FIELD[k] || k)}</th><td>${k === 'comments' && Array.isArray(val) ? val.map(c => `<div>${c.by === 'ai' ? 'AI' : '나'} · ${esc(c.msg)}</div>`).join('') : esc(typeof val === 'string' ? (['status', 'priority', 'department', 'ai_state'].includes(k) ? logVal(k, val, dname) : val) : typeof val === 'boolean' ? (val ? '켬' : '끔') : JSON.stringify(val))}</td></tr>`).join('') : `<tr><th>내용</th><td>${esc(l.detail || '')}</td></tr>`;
+      openDrawer(`<h2>${esc(LOG_ACT[l.action] || l.action)}</h2>
         <table class="kv"><tr><th>시간</th><td>${esc(fbTime(l.created_at))} <span class="muted">(${esc(l.created_at || '')})</span></td></tr><tr><th>누가</th><td>${who(l)}${String(l.action || '').startsWith('ai_') ? ` <span class="muted">(${esc(l.name || '')} 계정으로 실행)</span>` : ''}</td></tr><tr><th>대상</th><td>${esc(tname[l.target] || '')} <span class="muted">${esc(l.target || '')}</span></td></tr>${l.ip ? `<tr><th>IP</th><td>${esc(l.ip)}</td></tr>` : ''}</table>
         <h3 style="margin:16px 0 8px;font-size:14px">상세</h3><table class="kv">${rows}</table>
         ${d ? `<details style="margin-top:12px"><summary class="muted" style="cursor:pointer;font-size:12px">원본 데이터(JSON) 보기</summary><pre class="rawjson">${esc(JSON.stringify(d, null, 2))}</pre></details>` : ''}
@@ -1095,7 +1094,7 @@
   };
 
   // ---------- 공통 ----------
-  const srcTag = s => `<span class="tag" style="background:${(SRC[s] || [, '#888'])[1]}1f;color:${(SRC[s] || [, '#888'])[1]}">${(SRC[s] || [s])[0]}</span>`;
+  const srcTag = s => `<span class="tag">${esc((SRC[s] || [s])[0])}</span>`;
   const statusTag = (s, en) => !en ? '<span class="tag">꺼짐</span>' : s === 'success' ? '<span class="tag ok">정상</span>' : s === 'error' ? '<span class="tag bad">오류</span>' : s === 'running' ? '<span class="tag info">실행중</span>' : '<span class="tag">대기</span>';
   function ago(t) {
     if (!t) return '-';

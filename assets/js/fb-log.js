@@ -62,7 +62,12 @@
     try {
       const sid = sessionStorage.getItem('tp_sid') || Math.random().toString(36).slice(2) + Date.now().toString(36);
       sessionStorage.setItem('tp_sid', sid);
-      window.TP_LOG([{ type: 'pageview', sid, from: sessionStorage.getItem('tp_from') || '', referrer: document.referrer }]);
+      const utm = ((/[?&]utm_source=([^&#]+)/.exec(location.search) || [])[1] || '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 30); // 챗GPT 등은 링크에 utm_source 를 붙여 보냄
+      const e = { sid, from: sessionStorage.getItem('tp_from') || utm, referrer: document.referrer };
+      // 스폰서 상품 페이지: 어느 광고인지와 '구매하러 가기' 클릭도 남김 (어드민 스폰서 성과 보고서)
+      const ad = document.querySelector && document.querySelector('meta[name="tp-sponsor-end"]') && (/\/guide\/([a-z0-9-]+)\.html$/.exec(location.pathname) || [])[1];
+      window.TP_LOG([{ type: 'pageview', ...e, ...(ad ? { slot: 'sp:' + ad } : {}) }]);
+      if (ad) document.addEventListener('click', (ev) => { const a = ev.target.closest('a.sp-buy, a[rel~="sponsored"]'); if (a) window.TP_LOG([{ type: 'ad_click', ...e, slot: 'sp:' + ad + ':p' + (a.dataset.i || 0) }]); });
     } catch { /* 저장소를 막은 브라우저는 기록하지 않음 */ }
   }
 })();

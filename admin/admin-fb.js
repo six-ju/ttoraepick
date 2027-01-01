@@ -230,9 +230,7 @@
     '/api/admin/org': async () => META.org || { roles: [], departments: [], staff: [], taskStats: [] },
     '/api/admin/tasks': () => tasksList(),
     '/api/admin/sponsor-stats': async q => { // 스폰서 광고별 노출·클릭 (slot = 'sp:' + 주소 [+ ':' + 상품 순번])
-      const days = Math.min(400, +q.get('days') || 90), l = (await events(Date.now() - days * 864e5)).filter(e => (e.t === 'ad_impression' || e.t === 'ad_click') && String(e.slot || '').startsWith('sp:'));
-      const m = {};
-      for (const e of l) { const [, slug, item] = String(e.slot).split(':'); const r = m[slug] = m[slug] || { impressions: 0, clicks: 0, card: 0, items: {} }; if (e.t === 'ad_impression') r.impressions++; else { r.clicks++; if (item) r.items[item] = (r.items[item] || 0) + 1; else r.card++; } }
+      const days = Math.min(400, +q.get('days') || 90), m = window.TPSlot.stats(await events(Date.now() - days * 864e5)); // 카드 노출·클릭, 상품 페이지 방문·구매 클릭, 유입 경로
       return { days, stats: m };
     },
     '/api/admin/sponsors': async () => (await col('sponsors')).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))), // 스폰서(제휴) 계약·게시 관리 (owner 전용, 2026-12-31)

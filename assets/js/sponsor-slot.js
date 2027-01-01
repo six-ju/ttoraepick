@@ -88,7 +88,7 @@
     const fx = facts(items, d); if (fx) out.push(fx);
     if (x.intro) out.push(`<p class="sp-intro">${esc(x.intro).replace(/\n/g, '<br>')}</p>`);
     if (photos.length) out.push(`<div class="sp-photos">${photos.map(p => `<img src="${esc(img(p, base))}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>`);
-    if (items.length) out.push(`<h2>소개하는 상품</h2><div class="sp-cards">${items.map(it => `<div class="sp-card2">${it.image ? `<img src="${esc(img(it.image, base))}" alt="${esc(it.name)}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sp-noimg" aria-hidden="true">🎁</span>'}<b class="sp-cname">${esc(it.name)}</b>${it.price ? `<span class="sp-cprice">${esc(won(it.price))}</span>` : ''}${memoOf(it) ? `<span class="sp-cnote">${esc(memoOf(it))}</span>` : ''}${it.intro ? `<span class="sp-cintro">${esc(it.intro)}</span>` : ''}${it.url ? `<a class="sp-buy" href="${esc(it.url)}" rel="${OUT}">구매하러 가기 ›</a>` : ''}</div>`).join('')}</div>`);
+    if (items.length) out.push(`<h2>소개하는 상품</h2><div class="sp-cards">${items.map((it, i) => `<div class="sp-card2">${it.image ? `<img src="${esc(img(it.image, base))}" alt="${esc(it.name)}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sp-noimg" aria-hidden="true">🎁</span>'}<b class="sp-cname">${esc(it.name)}</b>${it.price ? `<span class="sp-cprice">${esc(won(it.price))}</span>` : ''}${memoOf(it) ? `<span class="sp-cnote">${esc(memoOf(it))}</span>` : ''}${it.intro ? `<span class="sp-cintro">${esc(it.intro)}</span>` : ''}${it.url ? `<a class="sp-buy" href="${esc(it.url)}" rel="${OUT}" data-i="${i + 1}">구매하러 가기 ›</a>` : ''}</div>`).join('')}</div>`);
     const pts = lines(x.points), cau = lines(x.cautions);
     if (pts.length) out.push(`<h2>고를 때 볼 점</h2><ul>${pts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`);
     if (cau.length) out.push(`<h2>주의할 점</h2><ul>${cau.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`);
@@ -105,7 +105,36 @@
   }
   /** 한 카테고리의 광고 카드 묶음 (이미 order 로 정렬된 목록) */
   const many = (list, base = '') => { const h = (list || []).map(s => html(s, base)).join(''); return h ? `<div class="sp-slots">${h}</div>` : ''; };
-  const api = { claim, others, faqs, ready, headline, summary, num, html, many, order, panel, page, live, today, PAGE_CSS };
+  // ---------- 유입 경로와 성과 집계 (2027-01-02). 어드민 스폰서 화면과 성과 보고서가 씀 ----------
+  // [이름, 종류, 주소 규칙]. 구글·네이버는 검색 결과와 AI 답변의 주소가 같아서 둘을 나눌 수 없음
+  const CHANNELS = [
+    ['챗GPT', 'ai', /(^|\.)(chatgpt\.com|chat\.openai\.com)$/], ['퍼플렉시티', 'ai', /(^|\.)perplexity\.ai$|^perplexity$/], ['제미나이', 'ai', /^gemini\.google\.com$/], ['클로드', 'ai', /(^|\.)claude\.ai$/], ['코파일럿', 'ai', /^copilot\.(microsoft\.com|com)$/], ['뤼튼', 'ai', /(^|\.)wrtn\.ai$/],
+    ['구글 검색 (AI 답변 포함)', 'search', /^(www\.)?google\.[a-z.]+$|^com\.google\.android\.googlequicksearchbox$/], ['네이버 검색 (AI 브리핑 포함)', 'search', /^(m\.)?search\.naver\.com$/], ['다음 검색', 'search', /^(m\.)?search\.daum\.net$/], ['빙 검색', 'search', /(^|\.)bing\.com$/],
+    ['네이버 블로그·카페 등', 'site', /(^|\.)naver\.com$/], ['또래픽 안에서', 'inside', /(^|\.)ttorae\.com$/],
+  ];
+  /** 기록의 ref ('from=값 https://...') → { name, kind }. kind: ai 챗봇형 AI, search 검색, inside 사이트 안, site 다른 사이트, direct 알 수 없음 */
+  function channelOf(ref) {
+    const r = String(ref || ''), from = (/^from=(\S+)/.exec(r) || [])[1] || '', host = ((/https?:\/\/([^/\s:]+)/.exec(r) || /android-app:\/\/([^/\s]+)/.exec(r) || [])[1] || '').toLowerCase();
+    for (const h of [from.toLowerCase(), host]) { const c = h && CHANNELS.find(x => x[2].test(h)); if (c && !(h === from && c[1] === 'inside')) return { name: c[0], kind: c[1] }; }
+    if (host) return { name: host, kind: 'site' };
+    return from ? { name: '링크 표시: ' + from, kind: 'site' } : { name: '직접 입력·알 수 없음', kind: 'direct' };
+  }
+  /** 기록 [{t, slot, ref}] → 광고별 { impressions, clicks, card, items, visits, buys, ch: { 경로: {kind, visits, buys} } }
+   *  slot: sp:주소 (카드), sp:주소:1 (상품 목록의 1번 상품), sp:주소:p1 (상품 페이지의 구매 버튼). 상품 페이지 방문은 t=pageview */
+  function stats(list) {
+    const m = {};
+    for (const e of list || []) {
+      const s = String(e.slot || ''); if (!s.startsWith('sp:')) continue;
+      const [, slug, item] = s.split(':'), r = m[slug] = m[slug] || { impressions: 0, clicks: 0, card: 0, items: {}, visits: 0, buys: 0, ch: {} };
+      const ch = () => { const c = channelOf(e.ref); return r.ch[c.name] = r.ch[c.name] || { kind: c.kind, visits: 0, buys: 0 }; };
+      if (e.t === 'ad_impression') r.impressions++;
+      else if (e.t === 'pageview') { r.visits++; ch().visits++; }
+      else if (e.t === 'ad_click' && /^p\d+$/.test(item || '')) { r.buys++; ch().buys++; }
+      else if (e.t === 'ad_click') { r.clicks++; if (item) r.items[item] = (r.items[item] || 0) + 1; else r.card++; }
+    }
+    return m;
+  }
+  const api = { channelOf, stats, claim, others, faqs, ready, headline, summary, num, html, many, order, panel, page, live, today, PAGE_CSS };
   if (typeof window !== 'undefined') window.TPSlot = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

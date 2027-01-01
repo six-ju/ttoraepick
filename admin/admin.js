@@ -712,7 +712,7 @@
           <td class="num">${(r => r.impressions || r.clicks ? `${r.impressions.toLocaleString()} · ${r.clicks.toLocaleString()}<br><span class="muted" style="font-size:12px">클릭률 ${r.impressions ? (r.clicks / r.impressions * 100).toFixed(1) : '0'}%${Object.keys(r.items).length ? ' · 상품 ' + Object.entries(r.items).sort((a, b) => a[0] - b[0]).map(([k, n]) => k + '번 ' + n).join(', ') : ''}</span>` : '<span class="muted">-</span>')(spSt(s))}</td>
           <td class="num">${s.amount ? won(s.amount) : '-'}</td>
           <td>${s.paid ? `<span class="tag ok">입금 ${esc(s.paid_at || '')}</span>` : s.stage === 'review' || s.stage === 'stopped' ? '-' : '<span class="tag warn">미입금</span>'}</td>
-          <td style="white-space:nowrap">${['게시 중', '종료 임박'].includes(st[i][0]) ? `<a class="btn sm" href="https://search.google.com/search-console/inspect?resource_id=sc-domain%3Attorae.com&id=${encodeURIComponent('https://ttorae.com/guide/' + s.slug + '.html')}" target="_blank" rel="noopener" title="서치콘솔에서 색인 생성 요청을 눌러요">구글 색인</a> <a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="9" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
+          <td style="white-space:nowrap">${s.slug ? `<button class="btn sm" data-sprep="${esc(s.id)}">성과</button> ` : ''}${['게시 중', '종료 임박'].includes(st[i][0]) ? `<a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="9" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
         </tbody></table></div></div>`;
     $('#spTpl').onclick = async () => {
       try { await navigator.clipboard.writeText(SP_TEMPLATE); toast('회신 양식을 복사했어요. {담당자}만 바꿔서 쓰세요'); }
@@ -894,6 +894,24 @@
       };
       $('#spDel') && ($('#spDel').onclick = async () => { if (!confirm('이 스폰서를 지울까요? 게시 중이면 다음 업데이트에 광고가 빠져요.')) return; await DEL('/api/admin/sponsors/' + s.id); closeDrawer(); VIEWS.sponsors(v); });
     };
+    // 성과 보고서 (2027-01-02): 또래픽이 센 숫자 + 서치콘솔에서 볼 곳. 광고주에게 보낼 글도 복사
+    const report = s => {
+      const r = { impressions: 0, clicks: 0, items: {}, visits: 0, buys: 0, ch: {}, ...spSt(s) }, url = `https://ttorae.com/guide/${s.slug}.html`, e = encodeURIComponent(url), P = 'https://search.google.com/search-console/', R = 'resource_id=sc-domain%3Attorae.com';
+      const rows = Object.entries(r.ch).sort((a, b) => b[1].visits - a[1].visits), sumK = k => rows.filter(([, c]) => c.kind === k).reduce((t, [, c]) => t + c.visits, 0);
+      const go = Object.values(r.items).reduce((t, n) => t + n, 0) + r.buys, KIND = { ai: '챗봇형 AI', search: '검색', inside: '또래픽', site: '다른 사이트', direct: '알 수 없음' };
+      const pages = s.items && window.TPSlot ? window.TPSlot.ready({ ...s, items: spItems(s.items) }) : null;
+      const kpi = (t, n, d) => `<div class="card kpi"><div class="lb">${t}</div><div class="v">${num(n)}</div><span class="d flat">${d}</span></div>`;
+      const text = [`[또래픽 광고 성과] ${s.advertiser} · ${s.title}`, `기간: ${s.start} ~ ${s.end} (${kday()}까지 집계, 최근 90일)`, `광고 카드 노출 ${num(r.impressions)}회, 카드·상품 클릭 ${num(r.clicks)}회`, `상품 페이지 방문 ${num(r.visits)}회 (검색 ${num(sumK('search'))}, 챗봇형 AI ${num(sumK('ai'))})`, `광고주 판매 페이지로 이동 ${num(go)}회`, ...(rows.length ? ['', '들어온 곳', ...rows.map(([n, c]) => `- ${n}: 방문 ${num(c.visits)}, 구매 클릭 ${num(c.buys)}`)] : []), '', url].join('\n');
+      openDrawer(`<h2 style="margin:0 0 4px">광고 성과</h2><p class="muted" style="margin:0 0 16px">${esc(s.advertiser)} · ${esc(s.title)} · 최근 90일</p>
+        <div class="grid g4 kpis">${kpi('광고 카드 노출', r.impressions, '홈에서 카드가 보인 횟수')}${kpi('카드·상품 클릭', r.clicks, `클릭률 ${r.impressions ? (r.clicks / r.impressions * 100).toFixed(1) : '0'}%`)}${kpi('상품 페이지 방문', r.visits, `검색 ${num(sumK('search'))} · AI ${num(sumK('ai'))}`)}${kpi('판매 페이지로 이동', go, '상품·구매 버튼을 누른 횟수')}</div>
+        <div class="card"><h3>어디에서 들어왔나 (상품 페이지)</h3><div class="tbl-wrap"><table><thead><tr><th>들어온 곳</th><th>종류</th><th class="num">방문</th><th class="num">구매 클릭</th></tr></thead><tbody>${rows.map(([n, c]) => `<tr><td>${esc(n)}</td><td>${KIND[c.kind] || ''}</td><td class="num">${num(c.visits)}</td><td class="num">${num(c.buys)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">아직 상품 페이지에 들어온 기록이 없어요</td></tr>'}</tbody></table></div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">사람이 실제로 움직인 방문만 세요. 구글·네이버는 일반 검색과 AI 답변에서 온 방문을 구분해 주지 않아요. AI 앱이 출처를 숨기면 '알 수 없음'으로 잡혀요.</p></div>
+        <div class="card"><h3>구글이 가져가서 보여줬나</h3><p class="muted" style="margin:0 0 8px">방문하지 않았어도 검색 결과에 보인 횟수예요. 서치콘솔에서 이 광고만 걸러서 열려요.${pages && !pages.index ? ` <b>지금은 검색 준비 ${pages.score}/10 이라 검색에 안 올라가요.</b>` : ''}</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn sm" href="${P}performance/search-analytics?${R}&page=!${e}" target="_blank" rel="noopener">검색 노출·순위</a><a class="btn sm" href="${P}performance/search-analytics/ai?${R}&page=!${e}" target="_blank" rel="noopener">구글 AI 답변 노출</a><a class="btn sm" href="${P}inspect?${R}&id=${e}" target="_blank" rel="noopener">가져간 날·색인 요청</a></div></div>
+        <div class="card"><h3>광고주에게 보낼 글</h3><textarea rows="12" style="width:100%" readonly id="spRepT">${esc(text)}</textarea><button type="button" class="btn sm" id="spRepC" style="margin-top:8px">복사</button></div>`, { modal: true });
+      $('#spRepC').onclick = () => navigator.clipboard.writeText(text).then(() => toast('성과 글을 복사했어요'), () => $('#spRepT').select());
+    };
+    $$('[data-sprep]', v).forEach(b => b.onclick = () => report(l.find(x => x.id === b.dataset.sprep)));
     w && ($('#spAdd').onclick = () => open());
     $$('[data-sped]', v).forEach(b => b.onclick = () => open(l.find(x => x.id === b.dataset.sped)));
   };

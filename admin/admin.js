@@ -146,46 +146,112 @@
   };
   const fillDays = (rows, key = 'd') => { const out = []; const map = new Map(rows.map(r => [r[key], r])); for (let i = S.days - 1; i >= 0; i--) { const d = new Date(Date.now() + 9 * 3600e3 - i * 864e5).toISOString().slice(0, 10); out.push(map.get(d) || { [key]: d }); } return out; };
 
-  // ---------- 라우팅 ----------
+  // ---------- 라우팅 (2027-01-02 새 틀: 위 메뉴 6개 + 화면마다 탭) ----------
   const PAGES = [
-    { g: '개요' },
-    { id: 'dashboard', t: '대시보드', perm: 'dashboard' },
-    { id: 'analytics', t: '검색·유입 분석', perm: 'analytics' },
-    { g: '상품 / 콘텐츠' },
-    { id: 'products', t: '상품 관리', perm: 'products' },
-    { id: 'keywords', t: '연령별 키워드', perm: 'keywords' },
-    { id: 'curations', t: '기획전', perm: 'curations' },
-    { id: 'collectors', t: '데이터 수집기', perm: 'collectors' },
-    { g: '수익' },
-    { id: 'revenue', t: '제휴 수익', perm: 'revenue' },
+    { id: 'dashboard', t: '홈', perm: 'dashboard' },
+    { id: 'analytics', t: '분석', perm: 'analytics' },
+    { id: 'products', t: '상품', perm: 'products' },
+    { id: 'curations', t: '상품', perm: 'curations' },
+    { id: 'keywords', t: '상품', perm: 'keywords' },
     { id: 'sponsors', t: '스폰서', perm: 'revenue' },
-    { id: 'ads', t: '광고 관리', perm: 'ads' },
-    { id: 'adinsight', t: '애드핏 정산·분석', perm: 'ads' },
-    { g: '조직 / 운영' },
-    { id: 'org', t: '조직·직원', perm: 'dashboard' },
-    { id: 'tasks', t: '업무 보드', perm: 'tasks' },
+    { id: 'spslots', t: '스폰서', perm: 'revenue' },
+    { id: 'sprate', t: '스폰서', perm: 'revenue' },
+    { id: 'sponsor', t: '스폰서', perm: 'revenue' },
+    { id: 'revenue', t: '수익', perm: 'revenue' },
+    { id: 'ads', t: '수익', perm: 'ads' },
+    { id: 'adinsight', t: '수익', perm: 'ads' },
+    { id: 'collectors', t: '운영', perm: 'collectors' },
+    { id: 'tasks', t: '운영', perm: 'tasks' },
+    { id: 'logs', t: '운영', perm: 'logs' },
+    { id: 'org', t: '설정', perm: 'dashboard' },
     { id: 'settings', t: '설정', perm: 'settings' },
-    { id: 'logs', t: '감사 로그', perm: 'logs' },
   ];
-  function renderNav() {
-    $('#nav').innerHTML = PAGES.map(p => p.g ? `<div class="nav-g">${p.g}</div>` : (can(p.perm) ? `<a class="nav-a" href="#/${p.id}" data-p="${p.id}">${p.t}</a>` : '')).join('');
+  // [메뉴 이름, [[화면, 탭 이름], ...]]. 설정은 오른쪽 위 내 메뉴에서 들어감
+  const MENU = [
+    ['홈', [['dashboard', '오늘']]],
+    ['분석', [['analytics', '검색·유입']]],
+    ['상품', [['products', '상품 목록'], ['curations', '기획전'], ['keywords', '연령별 키워드']]],
+    ['스폰서', [['sponsors', '진행 현황'], ['spslots', '구좌 현황'], ['sprate', '가격표']]],
+    ['수익', [['revenue', '제휴 수익'], ['ads', '광고 자리'], ['adinsight', '애드핏 정산']]],
+    ['운영', [['collectors', '데이터 수집'], ['tasks', '업무 보드'], ['logs', '감사 로그']]],
+    ['설정', [['org', '계정'], ['settings', '사이트']], 'acct'],
+  ];
+  const SUB = {
+    dashboard: '', analytics: '어디서 들어와서 뭘 보고 나갔는지', products: '노출·숨김, 직접 등록, 수집 결과 가져오기', curations: '연령별로 묶어 홈에 보여주는 상품 모음', keywords: '네이버 데이터랩 연령별 인기 검색어',
+    sponsors: '광고 문의부터 입금, 게시, 끝날 때까지', spslots: '카테고리마다 칸 수를 정해 두고 파는 자리', sprate: '광고주에게 보여줄 가격과 규칙', sponsor: '',
+    revenue: '쿠팡 파트너스 같은 제휴 수익', ads: '사이트 안 광고 자리', adinsight: '애드핏 정산과 광고 성과', collectors: '하루 2번 자동 업데이트 (오전 6시 40분, 오후 5시 40분)', tasks: '할 일과 진행 상황', logs: '누가 언제 뭘 바꿨는지', org: '어드민에 들어올 수 있는 사람', settings: '사이트 이름, 연락처, 점검 모드',
+  };
+  const DAYS_PAGES = ['dashboard', 'analytics'];
+  const menuOf = id => MENU.find(m => m[1].some(t => t[0] === (id === 'sponsor' ? 'sponsors' : id))) || MENU[0];
+  const ORDER = MENU.flatMap(m => m[1].map(t => t[0]));
+  const NAV_BADGE = {}; // 메뉴 옆 숫자 (스폰서: 입금 대기·문의)
+  const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** 밑줄을 고른 칸 아래로 미끄러뜨림. 같은 묶음 안에서만 움직이고, 처음엔 그 자리에 바로 */
+  const slidePos = {};
+  function slide(box, key, anim) {
+    const on = box && box.querySelector('[aria-current=page], .on'), bar = box && box.querySelector('.bar');
+    if (!bar) return;
+    if (!on) { bar.style.width = '0'; return; }
+    const to = [on.offsetLeft, on.offsetWidth, on.offsetTop + on.offsetHeight - 3], from = slidePos[key];
+    bar.style.transition = 'none'; bar.style.top = to[2] + 'px';
+    if (anim && from && motion()) { bar.style.transform = `translateX(${from[0]}px)`; bar.style.width = from[1] + 'px'; bar.getBoundingClientRect(); bar.style.transition = ''; }
+    const put = () => { bar.style.transform = `translateX(${to[0]}px)`; bar.style.width = to[1] + 'px'; };
+    anim && motion() ? requestAnimationFrame(put) : put();
+    slidePos[key] = to;
   }
-  let liveTimer = null;
+  function renderNav(cur) {
+    $('#nav').innerHTML = MENU.filter(m => !m[2] && m[1].some(t => can((PAGES.find(p => p.id === t[0]) || {}).perm))).map(([name, tabs]) => {
+      const first = tabs.find(t => can((PAGES.find(p => p.id === t[0]) || {}).perm));
+      return `<a href="#/${first[0]}" ${cur === name ? 'aria-current="page"' : ''}>${name}${NAV_BADGE[name] ? `<span class="cnt">${NAV_BADGE[name]}</span>` : ''}</a>`;
+    }).join('') + '<span class="bar"></span>';
+  }
+  /** 제목 띠. 화면이 나중에 setHero 로 단추·제목을 바꿀 수 있음 */
+  function renderHero(pg, menu) {
+    const tabs = menu[1].filter(t => can((PAGES.find(p => p.id === t[0]) || {}).perm)), curTab = pg.id === 'sponsor' ? '' : pg.id;
+    const days = DAYS_PAGES.includes(pg.id) ? `<div class="seg dk" id="rangeSeg" role="group" aria-label="기간">${[7, 30, 90].map(n => `<button type="button" data-days="${n}" class="${S.days === n ? 'on' : ''}">${n}일</button>`).join('')}</div>` : '';
+    $('#hero').className = 'hero' + (pg.id === 'dashboard' ? ' big' : '');
+    $('#hero').innerHTML = `<div class="in"><div class="hrow"><div class="t"><h1 id="pageTitle">${esc(pg.id === 'dashboard' ? hello() : menu[0])}</h1><p id="heroSub">${esc(pg.id === 'dashboard' ? kdayLong() : SUB[pg.id] || '')}</p></div><div class="acts" id="heroActs">${days}</div></div><div id="heroExtra"></div><div id="heroKpis"></div>
+      ${tabs.length > 1 && pg.id !== 'sponsor' ? `<nav class="tabs" id="tabs" aria-label="${esc(menu[0])} 탭">${tabs.map(([id, t]) => `<a href="#/${id}" class="${id === curTab ? 'on' : ''}" ${id === curTab ? 'aria-current="page"' : ''}>${esc(t)}</a>`).join('')}<span class="bar"></span></nav>` : ''}</div>`;
+  }
+  const setHero = ({ title, sub, acts, extra, tabs } = {}) => {
+    if (title != null) $('#pageTitle').textContent = title;
+    if (sub != null) $('#heroSub').textContent = sub;
+    if (acts != null) $('#heroActs').innerHTML = acts;
+    if (extra != null) $('#heroExtra').innerHTML = extra;
+    if (tabs != null) { const old = $('#tabs'); old && old.remove(); $('#hero .in').insertAdjacentHTML('beforeend', tabs); }
+  };
+  const hello = () => S.me && S.me.name ? `${S.me.name}님, 오늘 현황이에요` : '오늘 현황';
+  const kdayLong = () => { const t = new Date(Date.now() + 9 * 3600e3); return `${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 ${'일월화수목금토'[t.getUTCDay()]}요일`; };
+  /** 화면 맨 위 숫자 칸(.kpis)은 짙은 띠로 올림. 첫 카드 안에 있으면 그 카드 제목 설명을 띠 설명으로 */
+  function liftKpis(v) {
+    const first = v.firstElementChild; if (!first) return;
+    const k = first.matches('.kpis') ? first : first.matches('.card') && first.querySelector(':scope > .kpis');
+    if (!k) return;
+    if (k !== first) { const sub = first.querySelector(':scope > h3 .sub'); if (sub && !$('#heroSub').textContent) $('#heroSub').textContent = sub.textContent; if ([...first.children].every(c => c === k || c.matches('h3'))) first.remove(); }
+    $('#heroKpis').innerHTML = ''; $('#heroKpis').appendChild(k);
+  }
+  let liveTimer = null, prevPage = null;
   const RO_NOTE = { products: '상품 등록·수정·삭제·가져오기', curations: '기획전 추가·수정·삭제 (엔진 config/curations.json 으로 대신 관리해요)', collectors: '수집기 실행·켜기/끄기 (엔진이 하루 2번 자동 실행해요)', ads: '광고 자리 저장', settings: '사이트 설정 저장·비밀번호 변경·데모 데이터 삭제', org: '직원 추가·권한 변경' };
   async function route() {
     clearInterval(liveTimer);
-    const id = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'dashboard';
-    const pg = PAGES.find(p => p.id === id) || PAGES[1];
-    $$('.nav-a').forEach(a => a.classList.toggle('on', a.dataset.p === pg.id));
-    $('#pageTitle').textContent = pg.t;
-    $('#side').classList.remove('open');
+    const m = location.hash.match(/^#\/(\w+)(?:\/([\w-]+))?/) || [];
+    const pg = PAGES.find(p => p.id === (m[1] || 'dashboard') && can(p.perm)) || PAGES[0], menu = menuOf(pg.id);
+    const sameMenu = prevPage && menuOf(prevPage) === menu;
+    renderNav(menu[0]); slide($('#nav'), 'nav', !!prevPage);
+    renderHero(pg, menu); slide($('#tabs'), 'tabs:' + menu[0], sameMenu);
+    $('#avMenu').hidden = true; $('#avBtn').setAttribute('aria-expanded', 'false');
+    const st = $('#stage'), d = ORDER.indexOf(pg.id === 'sponsor' ? 'sponsors' : pg.id) - ORDER.indexOf(prevPage === 'sponsor' ? 'sponsors' : prevPage);
+    st.classList.remove('in-r', 'in-l', 'in-f'); void st.offsetWidth;
+    if (motion()) st.classList.add(!prevPage || pg.id === 'sponsor' || prevPage === 'sponsor' || !d ? 'in-f' : d > 0 ? 'in-r' : 'in-l');
+    prevPage = pg.id;
     const v = $('#view');
-    v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
     v.innerHTML = '<div class="grid g4"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div><div class="skel" style="height:300px"></div>';
-    try { await VIEWS[pg.id](v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">${/quota/i.test(e.message) ? '오늘 Firebase 무료 읽기 한도를 다 썼어요. 한국 시간 오후 4~5시에 다시 채워져요.' : esc(e.message)}</div>`; }
-    if (STATIC && STATIC.__fb && RO_NOTE[pg.id]) v.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:12px;border-left:2px solid var(--warn)"><b>조회만 가능해요</b> · 정적 사이트에서는 ${RO_NOTE[pg.id]} 기능이 막혀 있어요. 필요하면 업무 보드에 적어 주세요.</div>`);
+    try { await VIEWS[pg.id](v, m[2] || ''); liftKpis(v); if (pg.id === 'dashboard') sponsorCard(v); } catch (e) { if (e.message !== 'static') v.innerHTML = `<div class="card empty">${/quota/i.test(e.message) ? '오늘 Firebase 무료 읽기 한도를 다 썼어요. 한국 시간 오후 4~5시에 다시 채워져요.' : esc(e.message)}</div>`; }
+    if (STATIC && STATIC.__fb && RO_NOTE[pg.id]) v.insertAdjacentHTML('afterbegin', `<div class="card note-ro"><b>조회만 가능해요</b> · 정적 사이트에서는 ${RO_NOTE[pg.id]} 기능이 막혀 있어요. 필요하면 업무 보드에 적어 주세요.</div>`);
+    if (pg.id !== 'sponsor') scrollTo({ top: 0 });
   }
   addEventListener('hashchange', route);
+  addEventListener('resize', () => { slide($('#nav'), 'nav', false); slide($('#tabs'), 'tabs', false); });
 
   // ---------- 화면들 ----------
   const delta = (c, p) => { if (!p) return c ? '<span class="d up">▲ 신규</span>' : '<span class="d flat">-</span>'; const r = (c - p) / p * 100; return `<span class="d ${r > 0.5 ? 'up' : r < -0.5 ? 'down' : 'flat'}">${r > 0 ? '▲' : r < 0 ? '▼' : ''} ${Math.abs(r).toFixed(1)}% <span class="muted" style="font-weight:500">이전 ${S.days}일 대비</span></span>`; };
@@ -382,9 +448,32 @@
     live(); if (!STATIC) liveTimer = setInterval(live, 10000);
   };
 
+  // 분석 › 검색·유입 (2027-01-02): 구글·네이버 검색, 챗GPT 같은 AI 답변, 스레드 같은 SNS에서 얼마나 들어와 뭘 했는지
+  const AN = { mode: 'site' };
+  const KIND = [['search', '검색'], ['ai', 'AI 답변'], ['sns', 'SNS·블로그'], ['site', '다른 사이트'], ['inside', '또래픽 안에서'], ['direct', '직접·알 수 없음']];
   VIEWS.analytics = async v => {
-    const d = await GET('/api/admin/dashboard?' + rq());
-    v.innerHTML = `<div class="grid g2">
+    const d = await GET('/api/admin/dashboard?' + rq()), ch = d.byChannel, c = d.cur;
+    const sumK = k => (ch || []).filter(x => x.kind === k).reduce((t, x) => t + x.sessions, 0), allS = (ch || []).reduce((t, x) => t + x.sessions, 0);
+    const col = { site: ['views', '상품 조회'], sp: ['sp', '스폰서 글 방문'], ad: ['ad', '광고 클릭'] }[AN.mode];
+    const aiTop = (ch || []).filter(x => x.kind === 'ai'), aiBuy = aiTop.reduce((t, x) => t + x.clicks, 0);
+    const inflow = ch ? `<div class="grid g4 kpis">
+        <div class="card kpi"><div class="lb">방문 (세션)</div><div class="v">${num(c.visitors)}</div>${delta(c.visitors, d.prev.visitors)}</div>
+        <div class="card kpi"><div class="lb">검색에서</div><div class="v">${num(sumK('search'))}</div><span class="d flat">방문의 ${pct(sumK('search'), allS)}</span></div>
+        <div class="card kpi"><div class="lb">AI 답변에서</div><div class="v">${num(sumK('ai'))}</div><span class="d flat">${aiTop.slice(0, 2).map(x => esc(x.k) + ' ' + num(x.sessions)).join(' · ') || '아직 없음'}</span></div>
+        <div class="card kpi"><div class="lb">구매 이동률</div><div class="v">${pct(c.clicks, c.views)}</div><span class="d flat">상품 조회 중 쇼핑몰로 간 비율</span></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>어디서 들어왔나 <span class="sub">방문 ${num(allS)} · 최근 ${S.days}일</span></h3><div id="anKind"></div>
+          ${sumK('ai') ? `<p style="margin:16px 0 0;padding:16px 20px;border-radius:12px;background:color-mix(in srgb, var(--brand) 8%, var(--panel))"><b style="color:var(--brand);font-size:20px">${num(sumK('ai'))}번</b> AI 답변의 링크로 들어왔고, 그중 ${num(aiBuy)}번 쇼핑몰로 갔어요.</p>` : ''}</div>
+        <div class="card"><h3>검색 · AI 답변 자세히</h3><div id="anDetail"></div></div>
+      </div>
+      <div class="card"><h3>출처별로 뭘 했나 <span class="seg" role="group" aria-label="무엇을 볼지" style="margin-left:auto">${[['site', '사이트'], ['sp', '스폰서 글'], ['ad', '광고 칸']].map(([k, t]) => `<button type="button" data-anm="${k}" class="${AN.mode === k ? 'on' : ''}">${t}</button>`).join('')}</span></h3>
+        <div class="tbl-wrap"><table><thead><tr><th>출처</th><th class="num">방문</th><th class="num">${col[1]}</th><th class="num">구매 이동</th></tr></thead><tbody class="st">
+        ${KIND.map(([k, t]) => { const rows = ch.filter(x => x.kind === k); return rows.length ? `<tr><td colspan="4" style="font-size:12px;font-weight:700;color:var(--ink3);padding-top:20px;border-bottom:0">${t}</td></tr>` + rows.map((x, i) => `<tr style="--i:${i}"><td>${esc(x.k)}</td><td class="num">${num(x.sessions)}</td><td class="num"><b>${num(x[col[0]])}</b></td><td class="num">${num(x.clicks)}</td></tr>`).join('') : ''; }).join('') || '<tr><td colspan="4" class="muted">이 기간엔 방문 기록이 없어요</td></tr>'}
+        </tbody></table></div>
+        <p class="muted" style="font-size:12px;margin:8px 0 0">나누는 기준: 링크의 ?from= 표시(스레드 th, 인스타 ig 등)를 먼저 보고, 없으면 들어오기 직전 주소로 판단해요. 챗GPT는 링크에 utm_source=chatgpt.com 을 붙여서 잡혀요. 구글·네이버는 일반 검색과 AI 답변의 주소가 같아서 나눌 수 없어요. 앱 안에서 연 링크는 주소를 안 넘겨서 '직접·알 수 없음'으로 빠질 수 있어요.</p></div>`
+      : '<div class="card empty">이 서버에서는 유입 경로를 아직 못 나눠요. 실제 사이트 어드민에서 보여요.</div>';
+    v.innerHTML = inflow + `<div class="grid g2">
       <div class="card"><h3>검색어 TOP</h3><div class="tbl-wrap"><table><thead><tr><th>#</th><th>검색어</th><th class="num">검색수</th><th class="num">평균 결과</th><th class="num">결과 0</th></tr></thead><tbody>${d.topSearches.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.k)}</td><td class="num">${num(s.n)}</td><td class="num">${s.avg_results}</td><td class="num">${s.zero ? `<span class="tag warn">${s.zero}</span>` : 0}</td></tr>`).join('')}</tbody></table></div></div>
       <div class="card"><h3>연령 x 행동</h3><div class="tbl-wrap"><table><thead><tr><th>연령</th><th class="num">방문</th><th class="num">조회</th><th class="num">이동</th><th class="num">이동률</th></tr></thead><tbody>${d.byAge.map(a => `<tr><td>${AGE[a.k]}</td><td class="num">${num(a.pageviews)}</td><td class="num">${num(a.views)}</td><td class="num">${num(a.clicks)}</td><td class="num"><b>${pct(a.clicks, a.views)}</b></td></tr>`).join('')}</tbody></table></div></div>
       <div class="card"><h3>카테고리 x 행동</h3><div class="tbl-wrap"><table><thead><tr><th>카테고리</th><th class="num">조회</th><th class="num">이동</th><th class="num">이동률</th></tr></thead><tbody>${d.byCategory.map(a => `<tr><td>${esc(a.icon || '')} ${esc(a.name || a.k)}</td><td class="num">${num(a.views)}</td><td class="num">${num(a.clicks)}</td><td class="num"><b>${pct(a.clicks, a.views)}</b></td></tr>`).join('')}</tbody></table></div></div>
@@ -392,6 +481,11 @@
       <div class="card"><h3>유입 출처 (링크 ?from=)</h3><div class="tbl-wrap"><table><thead><tr><th>출처</th><th class="num">세션</th><th class="num">방문</th><th class="num">조회</th><th class="num">구매이동</th></tr></thead><tbody>${(d.byFrom || []).map(x => `<tr><td>${esc(({ blog: '블로그', th: '스레드', ig: '인스타', yt: '유튜브' })[x.k] || x.k)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.pageviews)}</td><td class="num">${num(x.views)}</td><td class="num"><b>${num(x.clicks)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">아직 출처 표시 링크로 들어온 방문이 없어요 (11/11부터 기록)</td></tr>'}</tbody></table></div></div>
     </div>`;
     chart.heat($('#h2'), d.heat);
+    if (ch) {
+      chart.donut($('#anKind'), KIND.map(([k, t]) => ({ label: t, value: sumK(k) })).filter(x => x.value));
+      chart.donut($('#anDetail'), ch.filter(x => x.kind === 'ai' || x.kind === 'search').map(x => ({ label: x.k.replace(/ \(.+\)$/, ''), value: x.sessions })));
+      $$('[data-anm]', v).forEach(b => b.onclick = () => { AN.mode = b.dataset.anm; const y = scrollY; VIEWS.analytics(v).then(() => { liftKpis(v); scrollTo(0, y); }); });
+    }
   };
 
   // 상품
@@ -604,8 +698,7 @@
   // ---------- 스폰서(제휴) (2026-12-31) ----------
   // 계약·금액·입금은 사장님만 보는 칸에, '게시 승인'한 글만 공개 칸에 저장 → 하루 2번(오전 7시·오후 6시 전후) 빌드가 기간 안에만 글을 올리고 끝나면 내림
   // 운영 기준: docs/11_스폰서_콘텐츠_운영.md
-  const SP_STAGE = { review: '검토 중', confirmed: '진행 확정', waiting: '대기 (자리 나면 게시)', publish: '게시 승인', stopped: '중단' };
-  const SP_SLOT_MAX = 3; // 카테고리마다 같은 기간 광고 수 (server/lib/sponsored.js SLOT_MAX)
+  const SP_STAGE = { review: '문의', quote: '견적 보냄', confirmed: '계약 · 입금 대기', waiting: '대기 (자리 나면 게시)', publish: '게시 승인', stopped: '중단' };
   const SP_CHECKS = [['brand', '광고주 브랜드와 소개할 제품'], ['budget', '예산 범위'], ['guide', '콘텐츠 가이드 (주제·꼭 넣을 내용·금지 표현·분량·이미지)'], ['facts', '사실 관계 문구 확인 주체 (사전 심의 품목이면 심의 완료 문구)'], ['dates', '희망 발행일과 마감일'], ['links', '넣을 링크 주소와 개수 (최대 3개)'], ['others', '다른 브랜드와 함께 소개 가능 여부'], ['reuse', '2차 활용 계획'], ['report', '결과 보고 필요 여부'], ['contract', '계약 방식 (계약서·발주서·메일)'], ['payment', '지급 방식 (세금계산서·원천징수·지급 시점)']];
   const SP_TEMPLATE = `안녕하세요 {담당자}님,
 
@@ -617,9 +710,15 @@
 3. 링크: 제품 링크는 모두 rel="sponsored nofollow"(광고 링크)로 처리합니다.
 4. 작성: 주신 가이드를 바탕으로 또래픽이 직접 작성합니다. 발행 전 검토 2회와 발행 후 수정 1회가 포함됩니다.
 5. 내용 확인: 제품의 효능, 성능 등 사실 관계 문구는 귀사에서 확인해 주신 표현만 사용합니다. 사전 심의가 필요한 품목이라면 심의를 마친 문구로 받겠습니다.
-6. 게시 기간: 발행일로부터 3개월 유지가 기본이며, 연장은 별도로 협의합니다. 기간이 끝나면 글을 내립니다.
+6. 게시 기간: 스폰서 글은 발행일로부터 6개월, 추천 띠와 상품 칸은 한 달 단위입니다. 기간이 끝나면 광고 카드를 내리고, 글 주소는 안내 페이지로 남깁니다.
 7. 제작 기간: 가이드와 자료를 받은 뒤 영업일 기준 5일 안팎입니다.
-8. 비용 지급: 발행 후 7일 안에 지급해 주시는 것을 기본으로 합니다.
+8. 비용 지급: 입금을 확인한 뒤 게시합니다. 게시 전에 취소하시면 전액 돌려드립니다.
+
+[광고 상품과 가격] (부가세 별도)
+- 스폰서 글: 40만원 (원고를 주시면 25만원). 또래픽이 비교 글을 쓰고 6개월 게시합니다.
+- 추천 띠: 월 2만원 (런칭가, 정가 4만원). 카테고리 탭 위 카드에 상품 3개.
+- 상품 칸: 월 1만원 (런칭가, 정가 2만원). 카테고리 탭 위 카드에 상품 1개.
+- 추천 띠와 상품 칸은 3개월 이상 한 번에 결제하시면 한 달을 빼 드립니다.
 
 [확인 부탁드릴 사항]
 1. 광고주 브랜드명과 소개할 제품(품목, 개수)
@@ -633,7 +732,7 @@
 9. 진행 방식(계약서, 발주서, 메일 확인 중 어느 쪽인지)
 10. 지급 방식(세금계산서 필요 여부, 원천징수 비율)
 
-위 내용을 받아 보고 작업 범위에 맞춰 단가를 제안드리겠습니다.
+위 내용을 받아 보고 맞는 상품과 견적을 정리해 드리겠습니다.
 
 감사합니다.
 또래픽 운영자 드림`;
@@ -652,9 +751,33 @@
   }
   const addMonths = (d, n) => { const t = new Date(d + 'T00:00:00Z'); const day = t.getUTCDate(); t.setUTCMonth(t.getUTCMonth() + n); if (t.getUTCDate() !== day) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
   const linkCount = b => (String(b || "").match(/https?:\/\//g) || []).length;
-  // 광고 상품 (2026-12-31): [이름, 상품 수, 소개 페이지를 만드는지, 설명]. server/lib/sponsored.js TIERS 와 같음
-  // 카테고리 칸 순서: Premium(·단건) → Standard → Basic, 같은 등급은 방문마다 섞임
-  const SP_TIER = { basic: ['Basic', 1, false, '상품 1개, 누르면 광고주 링크로 바로 · 노출·클릭 보고', 1], standard: ['Standard', 3, false, '상품 3개까지, 오른쪽 상품 목록 → 광고주 링크 · 상품별 클릭 보고', 2], premium: ['Premium', 10, true, '소개 페이지 (소개·사진·요약 + 상품 10개) · 칸 맨 위', 3], '': ['기획전 (단건)', 10, true, '', 3] };
+  // 광고 상품 (2027-01-02 다시 짬, 시안 3): 예전 Basic·Standard·Premium 자리를 그대로 쓰고 이름·가격만 바꿈. [이름, 상품 수, 소개 페이지를 만드는지, 설명, 등급]. server/lib/sponsored.js TIERS 와 같음
+  // 카테고리 칸 순서: 스폰서 글 → 추천 띠 → 상품 칸, 같은 등급은 방문마다 섞임
+  const SP_TIER = { basic: ['상품 칸', 1, false, '상품 1개, 누르면 광고주 링크로 바로 · 노출·클릭 보고', 1], standard: ['추천 띠', 3, false, '상품 3개, 오른쪽 상품 목록 → 광고주 링크 · 상품별 클릭 보고', 2], premium: ['스폰서 글', 10, true, '또래픽이 쓰는 비교 글 (소개·사진·요약 + 상품 10개) · 칸 맨 위', 3], '': ['스폰서 글 (예전 단건)', 10, true, '', 3] };
+  const SP_CAP = { 1: 3, 2: 1, 3: 2 }; // 등급별 자리: 상품 칸 카테고리당 3, 추천 띠 카테고리당 1, 스폰서 글 한 달에 새 글 2편 (server/lib/sponsored.js TIERS.cap)
+  const spRank = t => (SP_TIER[t || ''] || SP_TIER[''])[4];
+  // 가격표 (2027-01-02 준호 확인). 런칭가 = 지금 받는 값, 정가 = 월 방문 1,000명 넘으면
+  const SP_RATE = {
+    premium: { now: 400000, list: 400000, alt: 250000, unit: '1편 · 6개월 게시', limit: '한 달 2편', inc: ['또래픽이 비교 글 작성 (원고를 주면 ₩250,000)', '제목 앞 [광고], 첫 줄에 광고 고지', '6개월 게시, 발행 전 검토 2번', '끝나도 주소는 남기고 검색 노출만 내림', '카테고리 탭 맨 위 카드 + 검색용 상품 페이지'], give: '광고주가 줄 것: 주제, 상품 주소(10개까지), 꼭 넣을 내용 3~4줄, 못 쓰는 표현' },
+    standard: { now: 20000, list: 40000, unit: '한 달', limit: '카테고리당 1칸', inc: ['카테고리 탭 위 카드에 상품 3개', '카드 옆 [광고] 표시', '상품별 노출·클릭 매달 보고', '순위 목록은 안 건드림'], give: '광고주가 줄 것: 카드 제목, 상품 주소 3개' },
+    basic: { now: 10000, list: 20000, unit: '한 달', limit: '카테고리당 3칸', inc: ['카테고리 탭 위 카드에 상품 1개', '누르면 광고주 링크로 바로', '노출·클릭 매달 보고'], give: '광고주가 줄 것: 상품 주소 1개, 사진, 가격' },
+  };
+  const SP_RULES = [['결제', '입금이 확인되면 게시해요. 부가세는 따로예요.'], ['묶음', '추천 띠·상품 칸은 3개월 이상 한 번에 내면 한 달을 빼 줘요.'], ['취소', '게시 전에는 전액, 게시 뒤에는 남은 달만큼 돌려줘요.'], ['가격 오름', '월 방문이 1,000명을 넘으면 정가, 3,000명을 넘으면 정가의 2배예요. 계약한 광고주는 그 기간 동안 원래 값이에요.'], ['안 받는 것', '건강기능식품, 의약품, 도박, 대출. 순위 목록 자리는 팔지 않아요.'], ['표시', '제목 앞 [광고], 글 첫 줄에 광고 고지, 링크는 모두 sponsored 표시예요.']];
+  const spPrice = (tier, months, writing) => { const r = SP_RATE[tier] || SP_RATE.premium; if (!SP_RATE[tier] || tier === 'premium') return writing === 'theirs' ? r.alt : r.now; return r.now * Math.max(1, months - (months >= 3 ? 1 : 0)); };
+  // 진행 단계 (목록 위 다섯 칸): 문의 → 견적 보냄 → 입금 대기 → 게시 중 → 끝남
+  const SP_PIPE = [['ask', '문의'], ['quote', '견적 보냄'], ['pay', '입금 대기'], ['live', '게시 중'], ['end', '끝남']];
+  const spPipe = s => s.stage === 'stopped' ? 'end' : s.stage === 'publish' ? (s.end && kday() > s.end ? 'end' : 'live') : ['confirmed', 'waiting'].includes(s.stage) ? 'pay' : s.stage === 'quote' ? 'quote' : 'ask';
+  function spNext(s) {
+    const p = spPipe(s), st = spStatus(s)[0];
+    if (p === 'ask') return '견적 보내기';
+    if (p === 'quote') return '답 오면 계약 확정';
+    if (p === 'pay') return s.stage === 'waiting' ? '자리 나면 게시 승인' : s.paid ? '소재 채우고 게시 승인' : '입금 확인';
+    if (p === 'live') return st === '게시 정보 부족' ? '소재 채우기' : st === '게시 예약' ? `${s.start} 시작` : !s.paid ? '입금 확인' : st === '종료 임박' ? `연장 제안 (D-${spLeft(s)})` : `게시 중 · D-${spLeft(s)}`;
+    return s.stage === 'stopped' ? '중단함' : '끝남';
+  }
+  /** 같은 자리를 쓰는 다른 광고 (게시 승인·견적·입금 대기 포함). 스폰서 글은 시작한 달 기준, 나머지는 같은 카테고리·겹치는 기간 */
+  const spTaken = (l, b, id) => { const rk = spRank(b.tier); return l.filter(x => x.id !== id && spRank(x.tier) === rk && !['stopped', 'review'].includes(x.stage) && x.start && x.end && !(x.stage === 'publish' && x.end < kday())
+    && (rk === 3 ? String(x.start).slice(0, 7) === String(b.start).slice(0, 7) : x.slot === b.slot && x.start <= b.end && b.start <= x.end)); };
   const SP_IMG = /^(https:\/\/[^\s"'<>]{4,490}|\/assets\/sponsor\/[\w./-]{1,200})$/;
   const spImg = u => { u = String(u || '').trim(); return SP_IMG.test(u) && !u.includes('..') ? u : ''; };
   /** 상품: 배열 [{name, price, image, url, intro, memo}] 또는 예전 '이름 | 가격 | 사진 | 구매주소 | 설명' 줄 글 */
@@ -675,52 +798,96 @@
   const spEnd = (start, m) => { const t = new Date(addMonths(start, m) + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); }; // 1개월: 1/10 → 2/9 (이날까지)
   const spFrame = (body, css, h = 360) => `<iframe sandbox="allow-same-origin" style="width:100%;border:1px solid var(--line);border-radius:12px;background:#fff;height:${h}px" srcdoc="${esc(`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"><link rel="stylesheet" href="${css}"><style>body{padding:14px;font-family:Pretendard Variable,sans-serif}</style></head><body>${body}</body></html>`)}"></iframe>`;
 
+  /** 스폰서 추가: 5단계 창 (상품 → 광고주 → 기간·금액 → 카드 내용 → 확인). 저장하면 견적 보냄 단계로 만들고 상세 화면의 소재 탭으로 */
+  function spWizard(l, pre = {}) {
+    const W = { step: 0, tier: pre.tier || 'premium', slot: pre.slot || '', start: pre.start || kday(), months: 1, writing: 'ours', advertiser: '', agency: '', contact_name: '', contact_email: '', title: '', teaser: '', amount: null, stage: 'quote' };
+    const names = ['상품', '광고주', '기간·금액', '카드 내용', '확인'];
+    const months = () => W.tier === 'premium' ? 6 : W.months, end = () => spEnd(W.start, months()), price = () => spPrice(W.tier, months(), W.writing);
+    const left = tier => { const b = { tier, slot: W.slot, start: W.start, end: spEnd(W.start, tier === 'premium' ? 6 : W.months) }, cap = SP_CAP[spRank(tier)];
+      if (tier !== 'premium' && !W.slot) return `카테고리마다 ${cap}칸`;
+      const n = cap - spTaken(l, b).length; return tier === 'premium' ? `${+W.start.slice(5, 7)}월 ${Math.max(0, n)}편 남음` : `${CAT[W.slot]} ${Math.max(0, n)}칸 남음`; };
+    const full = () => spTaken(l, { tier: W.tier, slot: W.slot, start: W.start, end: end() }).length >= SP_CAP[spRank(W.tier)];
+    const lab = (t, inner, hint = '') => `<label>${t}${inner}${hint ? `<small class="muted" style="font-weight:400">${hint}</small>` : ''}</label>`;
+    const body = () => {
+      if (W.step === 0) return `<div class="wiz-pick">${['premium', 'standard', 'basic'].map(k => `<label><input type="radio" name="wt" value="${k}" ${W.tier === k ? 'checked' : ''}><b>${SP_TIER[k][0]}</b><span class="pr">${won(SP_RATE[k].now)} <span class="muted" style="font-weight:400">/ ${SP_RATE[k].unit}</span></span><small>${esc(SP_RATE[k].inc[0])} · ${esc(left(k))}</small></label>`).join('')}</div>
+        ${lab('카테고리 *', `<select id="wSlot"><option value="">고르기</option>${Object.entries(CAT).map(([k, t]) => `<option value="${k}" ${W.slot === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`, '광고 카드가 보일 카테고리 탭')}`;
+      if (W.step === 1) return `${lab('광고주 *', `<input id="wAdv" maxlength="60" value="${esc(W.advertiser)}" placeholder="브랜드명">`, "광고에 'OO 제공'으로 보여요")}${lab('대행사', `<input id="wAg" value="${esc(W.agency)}">`)}<div class="row2">${lab('담당자', `<input id="wCn" value="${esc(W.contact_name)}">`)}${lab('담당자 메일', `<input id="wCe" type="email" value="${esc(W.contact_email)}">`)}</div>`;
+      if (W.step === 2) return `<div class="row2">${lab('시작일 *', `<input id="wStart" type="date" value="${esc(W.start)}">`)}${W.tier === 'premium' ? lab('종료일', `<input disabled value="${end()}">`, '스폰서 글은 6개월') : lab('기간', `<select id="wMon">${[1, 3, 6, 12].map(n => `<option value="${n}" ${W.months === n ? 'selected' : ''}>${n}개월${n >= 3 ? ' (한 달 무료)' : ''}</option>`).join('')}</select>`, `종료일 ${end()}`)}</div>
+        ${W.tier === 'premium' ? lab('원고', `<select id="wWr"><option value="ours" ${W.writing === 'ours' ? 'selected' : ''}>또래픽이 작성 (${won(SP_RATE.premium.now)})</option><option value="theirs" ${W.writing === 'theirs' ? 'selected' : ''}>원고 받음 (${won(SP_RATE.premium.alt)})</option></select>`) : ''}
+        ${lab('금액 (원)', `<input id="wAmt" type="number" min="0" step="1000" value="${W.amount ?? price()}">`, `가격표대로면 ${won(price())} · 부가세 별도. 다르게 받으면 고쳐요`)}
+        ${full() ? `<p class="err">이 자리는 이미 꽉 찼어요 (${esc(left(W.tier))}). 날짜나 카테고리를 바꾸거나, 그대로 저장하고 자리가 나면 게시하세요.</p>` : ''}`;
+      if (W.step === 3) return `${lab('카드 제목 *', `<input id="wTitle" maxlength="120" value="${esc(W.title)}" placeholder="예: 겨울 가습기 비교">`, '사이트에서는 앞에 [광고]가 붙어요')}${lab('카드 부제 (80자)', `<input id="wTeaser" maxlength="80" value="${esc(W.teaser)}" placeholder="예: 초음파·가열식 7개 비교">`)}<p class="muted" style="font-size:13px;margin:0">상품·사진·소개는 저장한 뒤 상세 화면의 소재 탭에서 채워요. 바로 미리보기가 보여요.</p>`;
+      return `<div class="kv2">${[['상품', SP_TIER[W.tier][0] + ' · ' + (CAT[W.slot] || '')], ['광고주', W.advertiser + (W.agency ? ' · ' + W.agency : '')], ['카드 제목', '[광고] ' + W.title], ['기간', `${W.start} ~ ${end()}`], ['금액', won(W.amount ?? price()) + ' (부가세 별도)']].map(([a, b]) => `<div><span>${a}</span><span>${esc(b)}</span></div>`).join('')}</div>
+        ${lab('저장할 단계', `<select id="wStage"><option value="quote" ${W.stage === 'quote' ? 'selected' : ''}>견적 보냄 (답 기다림)</option><option value="review" ${W.stage === 'review' ? 'selected' : ''}>문의 (아직 견적 전)</option><option value="confirmed" ${W.stage === 'confirmed' ? 'selected' : ''}>계약함 · 입금 기다림</option></select>`)}
+        <label class="aido" style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="wOk"> 건강기능식품·의약품·도박·대출이 아니고, [광고] 표시를 광고주가 알고 있어요</label>`;
+    };
+    openDrawer(`<h2 style="margin:0 0 16px">스폰서 추가</h2><div class="wiz-steps" id="wSteps"></div><div id="wBody"></div><p class="err" id="wErr"></p><div class="wiz-foot"><span class="l" id="wN"></span><button type="button" class="btn" id="wPrev">이전</button><button type="button" class="btn primary" id="wNext">다음</button></div>`, { modal: true });
+    const paint = back => {
+      $('#wSteps').innerHTML = names.map((n, i) => `<span class="${i === W.step ? 'on' : i < W.step ? 'dn' : ''}">${n}</span>`).join('');
+      $('#wBody').innerHTML = `<div class="wiz-body ${back ? 'back' : ''}">${body()}</div>`; $('#wErr').textContent = '';
+      $('#wPrev').style.visibility = W.step ? 'visible' : 'hidden'; $('#wNext').textContent = W.step === 4 ? '저장하고 소재 채우기' : '다음'; $('#wN').textContent = `${W.step + 1} / 5`;
+      $$('#wBody input[name=wt]').forEach(x => x.onchange = () => { W.tier = x.value; W.amount = null; paint(); });
+      $('#wSlot') && ($('#wSlot').onchange = e => { W.slot = e.target.value; paint(); });
+      ['#wMon', '#wWr', '#wStart'].forEach(id => $(id) && ($(id).onchange = e => { if (id === '#wMon') W.months = +e.target.value; if (id === '#wWr') W.writing = e.target.value; if (id === '#wStart') W.start = e.target.value; W.amount = null; paint(); }));
+      $('#wAmt') && ($('#wAmt').oninput = e => { W.amount = e.target.value === '' ? null : +e.target.value; });
+    };
+    const need = (ok, msg) => { if (!ok) $('#wErr').textContent = msg; return ok; };
+    $('#wPrev').onclick = () => { if (W.step) { W.step--; paint(true); } };
+    $('#wNext').onclick = async () => {
+      if (W.step === 0 && !need(W.slot, '카테고리를 골라 주세요')) return;
+      if (W.step === 1) { W.advertiser = $('#wAdv').value.trim(); W.agency = $('#wAg').value.trim(); W.contact_name = $('#wCn').value.trim(); W.contact_email = $('#wCe').value.trim(); if (!need(W.advertiser, '광고주를 넣어 주세요')) return; }
+      if (W.step === 2 && !need(/^\d{4}-\d{2}-\d{2}$/.test(W.start), '시작일을 넣어 주세요')) return;
+      if (W.step === 3) { W.title = $('#wTitle').value.trim(); W.teaser = $('#wTeaser').value.trim(); if (!need(W.title, '카드 제목을 넣어 주세요')) return; }
+      if (W.step < 4) { W.step++; paint(); return; }
+      W.stage = $('#wStage').value;
+      if (!need($('#wOk').checked, '확인 칸을 체크해 주세요')) return;
+      const b = { advertiser: W.advertiser, agency: W.agency, contact_name: W.contact_name, contact_email: W.contact_email, tier: W.tier, slot: W.slot, start: W.start, end: end(), months: String(months()), writing: W.writing, amount: W.amount ?? price(), title: W.title, teaser: W.teaser, stage: W.stage, paid: false, checks: {}, items: [] };
+      $('#wNext').disabled = true;
+      try {
+        b.slug = await spNewSlug(b, new Set(l.map(x => x.slug).filter(Boolean)));
+        const r = await POST('/api/admin/sponsors', b);
+        SPF.tab = 'm'; SPF.stage = spPipe(b); toast('추가했어요. 소재를 채우면 미리보기가 바로 보여요');
+        $('#drawer').hidden = true; location.replace(r && r.id ? '#/sponsor/' + r.id : '#/sponsors'); // 창을 연 기록 자리를 상세 화면으로 바꿈 (뒤로 가기가 꼬이지 않게)
+      } catch (err) { $('#wNext').disabled = false; $('#wErr').textContent = '저장 실패: ' + err.message; }
+    };
+    paint();
+  }
   async function sponsorCard(v) { // 대시보드 맨 위 한 줄 (게시 중·예약·미입금이 있을 때만)
     let l; try { l = await GET('/api/admin/sponsors'); } catch { return; }
     if (!v.isConnected) return;
     const live = l.filter(s => ['게시 중', '종료 임박'].includes(spStatus(s)[0])), soon = live.map(spLeft).sort((a, b) => a - b)[0];
-    const unpaid = l.filter(s => s.stage !== 'stopped' && s.stage !== 'review' && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
+    const unpaid = l.filter(s => !['stopped', 'review', 'quote'].includes(s.stage) && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
     const plan = l.filter(s => spStatus(s)[0] === '게시 예약').length;
     if (!live.length && !plan && !unpaid) return;
     v.insertAdjacentHTML('afterbegin', `<a class="card" href="#/sponsors" style="display:block;margin-bottom:16px;text-decoration:none;border-left:2px solid var(--brand)"><b>스폰서</b> · 게시 중 ${live.length}건${live.length ? ` · 가장 빠른 종료 D-${soon}` : ''}${plan ? ` · 게시 예약 ${plan}건` : ''} · 미입금 ${won(unpaid)}</a>`);
   }
 
-  VIEWS.sponsors = async v => {
-    const [l, ss] = await Promise.all([GET('/api/admin/sponsors'), GET('/api/admin/sponsor-stats?days=90').catch(e => ({ stats: {}, err: e.message }))]), w = canW('revenue');
+  // 스폰서 화면 네 개 (2027-01-02 시안 3): 진행 현황(목록) · 상세(#/sponsor/아이디) · 구좌 현황 · 가격표. 데이터 읽기와 추가/수정 폼은 같이 씀
+  const SPF = { stage: '' };
+  VIEWS.sponsors = v => spView(v, 'list');
+  VIEWS.sponsor = (v, id) => spView(v, 'detail', id);
+  VIEWS.spslots = v => spView(v, 'slots');
+  VIEWS.sprate = v => spView(v, 'rate');
+  const spView = async (v, mode, arg) => {
+    const [l, ss] = await Promise.all([GET('/api/admin/sponsors'), mode === 'list' || mode === 'detail' ? GET('/api/admin/sponsor-stats?days=90').catch(e => ({ stats: {}, err: e.message })) : { stats: {} }]), w = canW('revenue');
     const spSt = x => (ss.stats || {})[x.slug] || { impressions: 0, clicks: 0, card: 0, items: {} };
     l.sort((a, b) => spStatus(a)[2] - spStatus(b)[2] || String(a.end || '9').localeCompare(String(b.end || '9')));
     const st = l.map(spStatus), live = l.filter((s, i) => ['게시 중', '종료 임박'].includes(st[i][0]));
-    const unpaid = l.filter(s => s.stage !== 'stopped' && s.stage !== 'review' && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
+    const unpaid = l.filter(s => s.stage !== 'stopped' && s.stage !== 'review' && s.stage !== 'quote' && !s.paid).reduce((t, s) => t + (+s.amount || 0), 0);
     const year = kday().slice(0, 4), paidY = l.filter(s => s.paid && String(s.paid_at || '').startsWith(year)).reduce((t, s) => t + (+s.amount || 0), 0);
     const soon = live.map(spLeft).sort((a, b) => a - b)[0];
     const dupSlug = new Set(l.map(s => s.slug).filter((x, i, a) => x && a.indexOf(x) !== i));
-    const bar = s => { if (!s.start || !s.end) return ''; const all = Math.max(1, (Date.parse(s.end) - Date.parse(s.start)) / 864e5 + 1), gone = Math.min(all, Math.max(0, (Date.parse(kday()) - Date.parse(s.start)) / 864e5 + 1)); return `<div class="prog" style="height:8px;margin-top:4px"><i style="width:${(gone / all * 100).toFixed(0)}%"></i></div>`; };
-    v.innerHTML = `<div class="grid g4 kpis">
-        <div class="card kpi accent"><div class="lb">게시 중</div><div class="v">${live.length}건</div><span class="d flat">${live.length ? `가장 빠른 종료 D-${soon}` : '지금 올라간 스폰서 글 없음'}</span></div>
-        <div class="card kpi"><div class="lb">게시 예약</div><div class="v">${st.filter(x => x[0] === '게시 예약').length}건</div></div>
-        <div class="card kpi"><div class="lb">미입금</div><div class="v">${won(unpaid)}</div><span class="d flat">진행 확정 이후 건 기준</span></div>
-        <div class="card kpi"><div class="lb">${year}년 입금 합계</div><div class="v">${won(paidY)}</div></div>
-      </div>
-      <div class="card"><h3>스폰서 목록 ${w ? '<button class="btn sm primary" id="spAdd" style="margin-left:8px">＋ 스폰서 추가</button>' : ''} <button class="btn sm" id="spTpl" style="margin-left:8px">회신 양식 복사</button></h3>
-        <p class="muted" style="margin:0 0 8px">게시 승인한 글은 다음 자동 업데이트(오전 7시·오후 6시 전후)에 사이트에 올라가고, 종료일 다음 업데이트에 자동으로 내려가요. 금액·연락처는 사장님만 볼 수 있어요.</p>
-        ${ss.err ? `<p class="err">노출·방문 숫자를 못 불러왔어요: ${/quota/i.test(ss.err) ? '오늘 Firebase 무료 읽기 한도를 다 썼어요. 한국 시간 오후 4~5시에 다시 채워져요' : esc(ss.err)}</p>` : ''}
-        <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>글</th><th>상태</th><th>게시 기간</th><th class="num">남은 일수</th><th class="num" title="최근 90일, 카테고리 탭 광고 카드가 화면에 보인 횟수 / 카드·상품을 누른 횟수">노출 · 클릭</th><th class="num">금액</th><th>입금</th><th></th></tr></thead><tbody>
-        ${l.length ? l.map((s, i) => `<tr><td><b>${esc(s.advertiser || '(광고주 미정)')}</b>${s.agency ? `<br><span class="muted">${esc(s.agency)}</span>` : ''}</td>
-          <td>${esc(s.title || '-')}${s.slug ? `<br><code>/guide/${esc(s.slug)}.html</code>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}` : ''}</td>
-          <td><span class="tag ${st[i][1]}">${st[i][0]}</span><br><span class="muted" style="font-size:12px">${esc((SP_TIER[s.tier || ''] || SP_TIER[''])[0].split(':')[0])}${s.slot ? ' · 광고 칸: ' + esc(CAT[s.slot] || s.slot) : ''}</span></td>
-          <td>${s.start && s.end ? `${esc(s.start)} ~ ${esc(s.end)}${bar(s)}` : '-'}</td>
-          <td class="num">${s.end && ['게시 중', '종료 임박', '게시 예약'].includes(st[i][0]) ? 'D-' + spLeft(s) : '-'}</td>
-          <td class="num">${(r => r.impressions || r.clicks ? `${r.impressions.toLocaleString()} · ${r.clicks.toLocaleString()}<br><span class="muted" style="font-size:12px">클릭률 ${r.impressions ? (r.clicks / r.impressions * 100).toFixed(1) : '0'}%${Object.keys(r.items).length ? ' · 상품 ' + Object.entries(r.items).sort((a, b) => a[0] - b[0]).map(([k, n]) => k + '번 ' + n).join(', ') : ''}</span>` : '<span class="muted">-</span>')(spSt(s))}</td>
-          <td class="num">${s.amount ? won(s.amount) : '-'}</td>
-          <td>${s.paid ? `<span class="tag ok">입금 ${esc(s.paid_at || '')}</span>` : s.stage === 'review' || s.stage === 'stopped' ? '-' : '<span class="tag warn">미입금</span>'}</td>
-          <td style="white-space:nowrap">${s.slug ? `<button class="btn sm" data-sprep="${esc(s.id)}">성과</button> ` : ''}${['게시 중', '종료 임박'].includes(st[i][0]) ? `<a class="btn sm" href="../guide/${esc(s.slug)}.html" target="_blank" rel="noopener">보기</a> ` : ''}<button class="btn sm" data-sped="${esc(s.id)}">${w ? '수정' : '보기'}</button></td></tr>`).join('') : '<tr><td colspan="9" class="muted">아직 등록한 스폰서가 없어요. 제휴 문의가 오면 ＋ 스폰서 추가로 기록해 두세요.</td></tr>'}
-        </tbody></table></div></div>`;
-    $('#spTpl').onclick = async () => {
+    const bucket = k => l.filter(s => spPipe(s) === k), sumB = k => bucket(k).reduce((t, s) => t + (+s.amount || 0), 0);
+    NAV_BADGE['스폰서'] = bucket('pay').length + bucket('ask').length || ''; renderNav('스폰서'); slide($('#nav'), 'nav', false);
+    const tierName = s => (SP_TIER[s.tier || ''] || SP_TIER[''])[0];
+    const copyTpl = async () => {
       try { await navigator.clipboard.writeText(SP_TEMPLATE); toast('회신 양식을 복사했어요. {담당자}만 바꿔서 쓰세요'); }
       catch { openDrawer(`<h2>회신 양식</h2><p class="muted">복사가 막혀 있어요. 아래를 직접 복사하세요.</p><textarea rows="24" style="width:100%">${esc(SP_TEMPLATE)}</textarea>`); }
     };
+    const spShow = (host, h) => host ? (host.innerHTML = h) : openDrawer(h, { modal: true });
+    const heroActs = `<button type="button" class="btn" id="spTpl">견적 회신 양식 복사</button>${w ? '<button type="button" class="btn primary" id="spAdd">스폰서 추가</button>' : ''}`;
     // 스폰서 추가/수정 새 창 (2026-12-31, 피그마 '또래픽 어드민 스폰서 화면' v2): ①계약 ②광고 상품·노출 ③상품 ④소개 페이지 ⑤미리보기·게시
-    const open = s0 => {
+    const open = (s0, host) => {
       const s = s0 ? { ...s0 } : { stage: 'review', checks: {}, tier: 'basic', months: '1' };
       if (!s.tier) s.tier = 'premium'; // 예전 단건 기획전 → Premium
       const ck = s.checks || {}, dis = w ? '' : ' disabled';
@@ -730,8 +897,8 @@
       const sel = (name, opts, v) => `<select name="${name}"${dis}>${opts.map(([k, t]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
       const months = s.months || (s.start && s.end ? '' : '1');
       const tierCard = k => `<label class="sp-tier" style="display:block;padding:12px 16px;border-radius:12px;border:${s.tier === k ? '2px solid var(--brand)' : '1px solid var(--line)'};cursor:pointer"><input type="radio" name="tier" value="${k}"${s.tier === k ? ' checked' : ''}${dis} style="margin-right:8px"><b>${SP_TIER[k][0]}</b> <span class="muted">· 상품 ${SP_TIER[k][1]}개까지</span><div class="muted" style="font-size:12px;margin-top:4px">${SP_TIER[k][3]}</div></label>`;
-      openDrawer(`<h2 style="margin:0 0 4px">${s.id ? '스폰서 수정' : '스폰서 추가'}</h2>
-        <div class="row" style="gap:8px;margin:0 0 16px;flex-wrap:wrap">${['① 계약', '② 광고 상품·노출', '③ 상품', '④ 검색용 페이지', '⑤ 미리보기·게시'].map((t, i) => `<a class="btn sm" href="#sps${i + 1}" data-jump="sps${i + 1}">${t}</a>`).join('')}</div>
+      spShow(host, `<h2 class="sp-h" style="margin:0 0 4px">${s.id ? '스폰서 수정' : '스폰서 추가'}</h2>
+        <div class="row sp-jump" style="gap:8px;margin:0 0 16px;flex-wrap:wrap">${['① 계약', '② 광고 상품·노출', '③ 상품', '④ 검색용 페이지', '⑤ 미리보기·게시'].map((t, i) => `<a class="btn sm" href="#sps${i + 1}" data-jump="sps${i + 1}">${t}</a>`).join('')}</div>
         <form id="spf" style="display:block">
         <div id="sps1">${sec(1, '계약', '누구랑, 얼마에, 몇 개월 하기로 했는지. 사장님만 보여요', `
           <label>광고주 * <span class="muted">(광고에 'OO 제공'으로 보여요)</span><input name="advertiser" maxlength="60" value="${esc(s.advertiser)}" placeholder="브랜드명"${dis}></label>
@@ -769,7 +936,7 @@
         <div id="sps5">${sec(5, '미리보기하고 게시', '저장하지 않아도 입력한 대로 바뀌어요. 실제 사이트에는 안 나가요', `<div class="full" id="spPrev"></div><div class="full" id="spCheck"></div><label class="full">메모 (사장님만)<textarea name="memo" rows="2" style="width:100%"${dis}>${esc(s.memo)}</textarea></label>`)}</div>
         <p class="err" id="spErr"></p>
         ${w ? `<div class="sp-foot-bar" style="position:sticky;bottom:-22px;background:var(--panel);border-top:1px solid var(--line);margin:0 -24px -24px;padding:12px 24px;display:flex;gap:8px;align-items:center">${s.id ? '<button type="button" class="btn danger" id="spDel">삭제</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-close>취소</button><button class="btn" data-save="keep">저장</button><button class="btn primary" data-save="publish">게시 승인하고 저장</button></div>` : ''}
-        </form>`, { modal: true });
+        </form>`);
       const f = $('#spf');
       $$('[data-jump]').forEach(a => a.onclick = e => { e.preventDefault(); $('#' + a.dataset.jump).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
       $('#spCopy') && ($('#spCopy').onclick = () => navigator.clipboard.writeText($('#spLink').value).then(() => toast('주소를 복사했어요')));
@@ -806,7 +973,8 @@
         b.checks = Object.fromEntries(SP_CHECKS.map(([k]) => [k, !!(f['ck_' + k] && f['ck_' + k].checked)]));
         return b;
       };
-      const spOver = (b, id) => l.filter(x => x.id !== id && x.slot === b.slot && x.stage === 'publish' && spStatus(x)[0] !== '종료' && x.start <= b.end && b.start <= x.end);
+      const spOver = (b, id) => spTaken(l, b, id).filter(x => x.stage === 'publish'); // 게시 승인한 것만 자리를 막음 (견적·입금 대기는 구좌 현황에만 표시)
+      const capOf = b => SP_CAP[spRank(b.tier)], placeOf = b => spRank(b.tier) === 3 ? `${String(b.start).slice(5, 7)}월 스폰서 글` : `${CAT[b.slot] || b.slot} ${(SP_TIER[b.tier] || SP_TIER[''])[0]}`;
       const pageOf = b => { // 사이트에 실제로 나가는 칸만 (server/lib/sponsored.js TIERS)
         const t = SP_TIER[b.tier] || SP_TIER.basic, n = { 1: 3, 3: 5 }[t[1]] || 10;
         return { ...b, items: b.items.slice(0, t[1]), ...(t[2] ? {} : { body: '', hero: '', photos: '' }), faq: String(b.faq || '').split(/\r?\n/).filter(x => x.trim()).slice(0, n).join('\n') };
@@ -821,8 +989,8 @@
         if (readItems().filter(x => String(x.name || '').trim()).length > t[1]) out.push(['bad', `${t[0]}은 상품 ${t[1]}개까지예요`]);
         if (b.start && b.end && b.end < b.start) out.push(['bad', '종료일이 시작일보다 빨라요']);
         const over = b.slot && b.start && b.end ? spOver(b, s.id) : [];
-        if (over.length >= SP_SLOT_MAX) out.push(['bad', `${CAT[b.slot] || b.slot} 광고 칸이 이 기간에 꽉 찼어요 (${over.length}/${SP_SLOT_MAX}, 마감). 대기로 저장해 두세요`]);
-        else if (b.slot && b.start && b.end) out.push(['ok', `같은 기간 ${CAT[b.slot] || b.slot} 광고 ${over.length}/${SP_SLOT_MAX}개, 게시 가능`]);
+        if (over.length >= capOf(b)) out.push(['bad', `${placeOf(b)} 자리가 이 기간에 꽉 찼어요 (${over.length}/${capOf(b)}, 마감). 대기로 저장해 두세요`]);
+        else if (b.slot && b.start && b.end) out.push(['ok', `같은 기간 ${placeOf(b)} ${over.length}/${capOf(b)}, 게시 가능`]);
         if (window.TPSlot && b.items.length) { // 검색 준비 점수: 부족해도 광고는 게시되고, 검색에만 안 올림
           const rd = window.TPSlot.ready(pageOf(b)), no = rd.list.filter(c => !c.ok).map(c => c.label + (c.need ? ' (필수)' : ''));
           out.push([rd.index ? 'ok' : 'warn', `검색 준비 ${rd.score}/10 · ${rd.index ? '검색 공개 대상이에요' : '아직 검색에 안 올라가요 (광고 카드는 게시돼요)'}${no.length ? '. 빠진 칸: ' + no.join(', ') : ''}`]);
@@ -875,8 +1043,8 @@
         const t = SP_TIER[b.tier] || SP_TIER.basic, errs = [];
         if (readItems().filter(x => String(x.name || '').trim()).length > t[1]) errs.push(`${t[0]}은 상품 ${t[1]}개까지예요`);
         if (b.start && b.end && b.end < b.start) errs.push('종료일이 시작일보다 빨라요');
-        if (b.stage === 'publish' && b.slot && b.start && b.end && spOver(b, s.id).length >= SP_SLOT_MAX) { // 칸 마감 → 대기로 저장할지 묻기
-          if (!confirm(`${CAT[b.slot] || b.slot} 광고 칸이 이 기간에 ${SP_SLOT_MAX}개로 꽉 찼어요. 대기로 저장할까요? 자리가 나면 다시 열어서 게시 승인하면 돼요.`)) return;
+        if (b.stage === 'publish' && b.slot && b.start && b.end && spOver(b, s.id).length >= capOf(b)) { // 칸 마감 → 대기로 저장할지 묻기
+          if (!confirm(`${placeOf(b)} 자리가 이 기간에 ${capOf(b)}개로 꽉 찼어요. 대기로 저장할까요? 자리가 나면 다시 열어서 게시 승인하면 돼요.`)) return;
           b.stage = 'waiting';
         }
         if (b.stage === 'publish') for (const [c, m] of check(b)) if (c === 'bad') errs.push(m);
@@ -890,31 +1058,122 @@
             const all = (await GET('/api/admin/sponsors')).filter(x => x.paid && x.paid_at === b.paid_at);
             await POST('/api/admin/revenue', { date: b.paid_at, channel: 'sponsor', commission: all.reduce((tt, x) => tt + (+x.amount || 0), 0), imported_from: 'sponsor' }).catch(() => {});
           }
-          toast('저장했어요'); closeDrawer(); VIEWS.sponsors(v);
+          toast('저장했어요'); if (!host) closeDrawer(); route();
         } catch (err) { $('#spErr').textContent = '저장 실패: ' + err.message + (/permission|권한/i.test(err.message) ? ' (Firestore 보안 규칙에 sponsored 칸이 아직 없어요. docs/11_스폰서_콘텐츠_운영.md 참고)' : ''); }
       };
-      $('#spDel') && ($('#spDel').onclick = async () => { if (!confirm('이 스폰서를 지울까요? 게시 중이면 다음 업데이트에 광고가 빠져요.')) return; await DEL('/api/admin/sponsors/' + s.id); closeDrawer(); VIEWS.sponsors(v); });
+      $('#spDel') && ($('#spDel').onclick = async () => { if (!confirm('이 스폰서를 지울까요? 게시 중이면 다음 업데이트에 광고가 빠져요.')) return; await DEL('/api/admin/sponsors/' + s.id); if (!host) closeDrawer(); location.hash = '#/sponsors'; });
     };
     // 성과 보고서 (2027-01-02): 또래픽이 센 숫자 + 서치콘솔에서 볼 곳. 광고주에게 보낼 글도 복사
-    const report = s => {
+    const report = (s, host) => {
       const r = { impressions: 0, clicks: 0, items: {}, visits: 0, buys: 0, ch: {}, ...spSt(s) }, url = `https://ttorae.com/guide/${s.slug}.html`, e = encodeURIComponent(url), P = 'https://search.google.com/search-console/', R = 'resource_id=sc-domain%3Attorae.com';
       const rows = Object.entries(r.ch).sort((a, b) => b[1].visits - a[1].visits), sumK = k => rows.filter(([, c]) => c.kind === k).reduce((t, [, c]) => t + c.visits, 0);
       const go = Object.values(r.items).reduce((t, n) => t + n, 0) + r.buys, KIND = { ai: '챗봇형 AI', search: '검색', inside: '또래픽', site: '다른 사이트', direct: '알 수 없음' };
       const pages = s.items && window.TPSlot ? window.TPSlot.ready({ ...s, items: spItems(s.items) }) : null;
       const kpi = (t, n, d) => `<div class="card kpi"><div class="lb">${t}</div><div class="v">${num(n)}</div><span class="d flat">${d}</span></div>`;
       const text = [`[또래픽 광고 성과] ${s.advertiser} · ${s.title}`, `기간: ${s.start} ~ ${s.end} (${kday()}까지 집계, 최근 90일)`, `광고 카드 노출 ${num(r.impressions)}회, 카드·상품 클릭 ${num(r.clicks)}회`, `상품 페이지 방문 ${num(r.visits)}회 (검색 ${num(sumK('search'))}, 챗봇형 AI ${num(sumK('ai'))})`, `광고주 판매 페이지로 이동 ${num(go)}회`, ...(rows.length ? ['', '들어온 곳', ...rows.map(([n, c]) => `- ${n}: 방문 ${num(c.visits)}, 구매 클릭 ${num(c.buys)}`)] : []), '', url].join('\n');
-      openDrawer(`<h2 style="margin:0 0 4px">광고 성과</h2><p class="muted" style="margin:0 0 16px">${esc(s.advertiser)} · ${esc(s.title)} · 최근 90일</p>
+      spShow(host, `${host ? '' : `<h2 style="margin:0 0 4px">광고 성과</h2><p class="muted" style="margin:0 0 16px">${esc(s.advertiser)} · ${esc(s.title)} · 최근 90일</p>`}
         <div class="grid g4 kpis">${kpi('광고 카드 노출', r.impressions, '홈에서 카드가 보인 횟수')}${kpi('카드·상품 클릭', r.clicks, `클릭률 ${r.impressions ? (r.clicks / r.impressions * 100).toFixed(1) : '0'}%`)}${kpi('상품 페이지 방문', r.visits, `검색 ${num(sumK('search'))} · AI ${num(sumK('ai'))}`)}${kpi('판매 페이지로 이동', go, '상품·구매 버튼을 누른 횟수')}</div>
         <div class="card"><h3>어디에서 들어왔나 (상품 페이지)</h3><div class="tbl-wrap"><table><thead><tr><th>들어온 곳</th><th>종류</th><th class="num">방문</th><th class="num">구매 클릭</th></tr></thead><tbody>${rows.map(([n, c]) => `<tr><td>${esc(n)}</td><td>${KIND[c.kind] || ''}</td><td class="num">${num(c.visits)}</td><td class="num">${num(c.buys)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">아직 상품 페이지에 들어온 기록이 없어요</td></tr>'}</tbody></table></div>
           <p class="muted" style="font-size:12px;margin:8px 0 0">사람이 실제로 움직인 방문만 세요. 구글·네이버는 일반 검색과 AI 답변에서 온 방문을 구분해 주지 않아요. AI 앱이 출처를 숨기면 '알 수 없음'으로 잡혀요.</p></div>
         <div class="card"><h3>구글이 가져가서 보여줬나</h3><p class="muted" style="margin:0 0 8px">방문하지 않았어도 검색 결과에 보인 횟수예요. 서치콘솔에서 이 광고만 걸러서 열려요.${pages && !pages.index ? ` <b>지금은 검색 준비 ${pages.score}/10 이라 검색에 안 올라가요.</b>` : ''}</p>
           <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn sm" href="${P}performance/search-analytics?${R}&page=!${e}" target="_blank" rel="noopener">검색 노출·순위</a><a class="btn sm" href="${P}performance/search-analytics/ai?${R}&page=!${e}" target="_blank" rel="noopener">구글 AI 답변 노출</a><a class="btn sm" href="${P}inspect?${R}&id=${e}" target="_blank" rel="noopener">가져간 날·색인 요청</a></div></div>
-        <div class="card"><h3>광고주에게 보낼 글</h3><textarea rows="12" style="width:100%" readonly id="spRepT">${esc(text)}</textarea><button type="button" class="btn sm" id="spRepC" style="margin-top:8px">복사</button></div>`, { modal: true });
+        <div class="card"><h3>광고주에게 보낼 글</h3><textarea rows="12" style="width:100%" readonly id="spRepT">${esc(text)}</textarea><button type="button" class="btn sm" id="spRepC" style="margin-top:8px">복사</button></div>`);
       $('#spRepC').onclick = () => navigator.clipboard.writeText(text).then(() => toast('성과 글을 복사했어요'), () => $('#spRepT').select());
     };
-    $$('[data-sprep]', v).forEach(b => b.onclick = () => report(l.find(x => x.id === b.dataset.sprep)));
-    w && ($('#spAdd').onclick = () => open());
-    $$('[data-sped]', v).forEach(b => b.onclick = () => open(l.find(x => x.id === b.dataset.sped)));
+    // ---------- 화면별 ----------
+    const bindHero = () => { $('#spTpl') && ($('#spTpl').onclick = copyTpl); $('#spAdd') && ($('#spAdd').onclick = () => spWizard(l, {})); };
+    if (mode === 'list') {
+      if (!SPF.stage) SPF.stage = bucket('pay').length ? 'pay' : bucket('ask').length ? 'ask' : bucket('quote').length ? 'quote' : 'live';
+      const rows = l.filter(s => spPipe(s) === SPF.stage);
+      setHero({ acts: heroActs });
+      v.innerHTML = `<div class="grid g4 kpis">
+          <div class="card kpi"><div class="lb">게시 중</div><div class="v">${live.length}건</div><span class="d flat">${live.length ? `가장 빠른 종료 D-${soon}` : '지금 올라간 광고 없음'}</span></div>
+          <div class="card kpi"><div class="lb">입금 대기</div><div class="v">${won(unpaid)}</div><span class="d flat">계약했는데 아직 안 들어온 돈</span></div>
+          <div class="card kpi"><div class="lb">견적 보냄</div><div class="v">${won(sumB('quote'))}</div><span class="d flat">${bucket('quote').length}건 답 기다림</span></div>
+          <div class="card kpi"><div class="lb">${year}년 입금 합계</div><div class="v">${won(paidY)}</div></div>
+        </div>
+        <div class="pipe" role="group" aria-label="단계">${SP_PIPE.map(([k, t]) => `<button type="button" data-pipe="${k}" aria-pressed="${SPF.stage === k}"><small>${t}</small><strong>${bucket(k).length}</strong><em>${sumB(k) ? won(sumB(k)) : '-'}</em></button>`).join('')}</div>
+        ${ss.err ? `<p class="err">노출·방문 숫자를 못 불러왔어요: ${/quota/i.test(ss.err) ? '오늘 Firebase 무료 읽기 한도를 다 썼어요. 한국 시간 오후 4~5시에 다시 채워져요' : esc(ss.err)}</p>` : ''}
+        <div class="card"><h3>${SP_PIPE.find(x => x[0] === SPF.stage)[1]} <span class="sub">${rows.length}건 · 줄을 누르면 상세 화면</span></h3>
+        <div class="tbl-wrap"><table><thead><tr><th>광고주</th><th>상품</th><th class="hm">기간</th><th class="num hm" title="최근 90일, 카드가 화면에 보인 횟수 / 카드·상품을 누른 횟수">노출 · 클릭</th><th class="num">금액</th><th>다음 할 일</th></tr></thead><tbody class="st">
+        ${rows.map((s, i) => `<tr class="click" style="--i:${i}" data-spopen="${esc(s.id)}"><td><b>${esc(s.advertiser || '(광고주 미정)')}</b><br><span class="muted">${esc(s.title || s.agency || '')}</span>${dupSlug.has(s.slug) ? ' <span class="tag bad">주소 중복</span>' : ''}</td>
+          <td>${esc(tierName(s))}${s.slot ? `<br><span class="muted">${esc(CAT[s.slot] || s.slot)}</span>` : ''}</td>
+          <td class="hm">${s.start && s.end ? `${esc(s.start)} ~ ${esc(s.end)}` : '<span class="muted">정하는 중</span>'}</td>
+          <td class="num hm">${(r => r.impressions || r.clicks ? `${num(r.impressions)} · ${num(r.clicks)}` : '<span class="muted">-</span>')(spSt(s))}</td>
+          <td class="num">${s.amount ? won(s.amount) : '-'}${s.amount && !s.paid && spPipe(s) !== 'ask' && spPipe(s) !== 'quote' && s.stage !== 'stopped' ? '<br><span class="tag warn">미입금</span>' : ''}</td>
+          <td>${esc(spNext(s))}</td></tr>`).join('') || `<tr><td colspan="6" class="muted">이 단계엔 없어요.${SPF.stage === 'ask' ? ' 제휴 문의가 오면 스폰서 추가로 기록해 두세요.' : ''}</td></tr>`}
+        </tbody></table></div></div>
+        <p class="muted" style="font-size:13px;margin:0">단계는 문의 → 견적 보냄 → 입금 대기 → 게시 중 → 끝남. 게시 승인한 광고는 다음 자동 업데이트(오전 7시·오후 6시 전후)에 사이트에 올라가고, 종료일 다음 업데이트에 자동으로 내려가요. 금액·연락처는 사장님만 볼 수 있어요.</p>`;
+      bindHero();
+      $$('[data-pipe]', v).forEach(b => b.onclick = () => { SPF.stage = b.dataset.pipe; const y = scrollY; spView(v, 'list').then(() => { liftKpis(v); scrollTo(0, y); }); });
+      $$('[data-spopen]', v).forEach(r => r.onclick = () => { location.hash = '#/sponsor/' + r.dataset.spopen; });
+      return;
+    }
+    if (mode === 'detail') {
+      const s = l.find(x => x.id === arg);
+      if (!s) { v.innerHTML = '<div class="card empty">이 스폰서를 못 찾았어요. 지워졌을 수 있어요. <a href="#/sponsors">목록으로</a></div>'; return; }
+      const p = spPipe(s), si = SP_PIPE.findIndex(x => x[0] === p), r = spRank(s.tier);
+      const next = p === 'ask' ? ['quote', '견적 보냈어요'] : p === 'quote' ? ['confirmed', '계약했어요 · 입금 기다림'] : p === 'pay' ? (s.paid ? ['publish', '게시 승인'] : ['paid', '입금 확인']) : p === 'live' ? (!s.paid ? ['paid', '입금 확인'] : ['stopped', '지금 내리기']) : null;
+      const tab = SPF.tab || 'c';
+      setHero({ title: s.advertiser || '(광고주 미정)', sub: `${tierName(s)}${s.slot ? ' · ' + (CAT[s.slot] || s.slot) : ''} · ${s.title || '제목 정하는 중'}`,
+        acts: `<a class="btn" href="#/sponsors">← 목록</a>${w && next ? `<button type="button" class="btn ${next[0] === 'stopped' ? '' : 'primary'}" id="spNext">${next[1]}</button>` : ''}`,
+        extra: `<div class="stepper">${SP_PIPE.map(([k, t], i) => `<span class="${i === si ? 'on' : i < si ? 'dn' : ''}">${i < si ? '✓ ' : ''}${t}</span>`).join('')}</div>`,
+        tabs: `<nav class="tabs" id="tabs" aria-label="스폰서 상세">${[['c', '계약'], ['m', '소재·미리보기'], ['r', '성과'], ['l', '기록']].map(([k, t]) => `<button type="button" data-sptab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}<span class="bar"></span></nav>` });
+      slide($('#tabs'), 'sptab', false);
+      const log = [[s.created_at, '기록 시작'], [s.paid_at, `입금 확인 · ${won(s.amount)}`], [s.start, s.stage === 'publish' ? '게시 시작' : '시작 예정일'], [s.end, s.end && s.end < kday() ? '게시 끝남' : '종료 예정일'], [s.updated_at, `마지막 수정 · ${SP_STAGE[s.stage] || s.stage}`]].filter(x => x[0]).map(([d, t]) => [String(d).slice(0, 10), t]).sort((a, b) => a[0].localeCompare(b[0]));
+      v.innerHTML = `<div class="sp-page" data-tab="${tab}"><div id="spHost"></div><div class="sp-tabpane r" id="spRep"></div>
+        <div class="sp-tabpane l"><div class="card"><h3>기록 <span class="sub">저장된 날짜로 만든 기록이에요</span></h3><div class="timeline st">${log.map(([d, t], i) => `<div class="${d <= kday() ? 'on' : ''}" style="--i:${i}"><b>${esc(t)}</b><small>${esc(d)}</small></div>`).join('')}</div></div></div></div>`;
+      open(s, $('#spHost')); s.slug ? report(s, $('#spRep')) : ($('#spRep').innerHTML = '<div class="card empty">아직 주소가 없어서 숫자가 없어요. 저장하면 주소가 생기고, 게시되면 노출·클릭이 매일 쌓여요.</div>');
+      $$('[data-sptab]').forEach(b => b.onclick = () => { SPF.tab = b.dataset.sptab; $('.sp-page').dataset.tab = SPF.tab; $$('[data-sptab]').forEach(x => x.classList.toggle('on', x === b)); slide($('#tabs'), 'sptab', true); });
+      $('#spNext') && ($('#spNext').onclick = async () => {
+        const to = next[0];
+        if (to === 'publish') { SPF.tab = 'm'; $('.sp-page').dataset.tab = 'm'; $$('[data-sptab]').forEach(x => x.classList.toggle('on', x.dataset.sptab === 'm')); slide($('#tabs'), 'sptab', true); const b = $('[data-save=publish]'); b && b.click(); return; }
+        if (to === 'paid') {
+          openDrawer(`<h2>입금 확인</h2><form class="form" id="spPaid"><label>받은 금액 (원)<input name="amount" type="number" min="0" step="1000" required value="${esc(s.amount || spPrice(s.tier, +s.months || 1, s.writing))}"></label><label>입금일<input name="paid_at" type="date" required value="${kday()}"></label><div class="full row"><button class="btn primary">입금 확인</button></div></form>`);
+          $('#spPaid').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), b = { paid: true, paid_at: f.paid_at, amount: +f.amount || 0, stage: s.stage === 'review' || s.stage === 'quote' ? 'confirmed' : s.stage };
+            await PATCH('/api/admin/sponsors/' + s.id, b);
+            const all = (await GET('/api/admin/sponsors')).filter(x => x.paid && x.paid_at === b.paid_at); // 제휴 수익에도 한 줄 (같은 날 스폰서 입금은 합쳐서)
+            await POST('/api/admin/revenue', { date: b.paid_at, channel: 'sponsor', commission: all.reduce((t, x) => t + (+x.amount || 0), 0), imported_from: 'sponsor' }).catch(() => {});
+            closeDrawer(); toast('입금을 확인했어요'); route(); };
+          return;
+        }
+        if (to === 'stopped' && !confirm('지금 내릴까요? 다음 자동 업데이트에 사이트에서 빠져요. 남은 기간 돈은 규칙대로 돌려줘야 해요.')) return;
+        await PATCH('/api/admin/sponsors/' + s.id, { stage: to }); toast(`${SP_STAGE[to]}(으)로 옮겼어요`); route();
+      });
+      return;
+    }
+    if (mode === 'slots') {
+      const t = kday(), mons = [0, 1, 2].map(n => addMonths(t.slice(0, 8) + '01', n).slice(0, 7));
+      const active = l.filter(s => !['stopped', 'review'].includes(s.stage) && s.start && s.end && !(s.stage === 'publish' && s.end < t));
+      const inMon = (s, m) => s.start.slice(0, 7) <= m && m <= s.end.slice(0, 7);
+      const cell = (s, tier, cat, m) => s ? `<div class="slot ${s.stage === 'publish' ? 'used' : 'hold'}" title="${esc(s.advertiser)} · ${esc(SP_STAGE[s.stage] || '')}">${esc(s.advertiser || '?')}</div>` : (w ? `<button type="button" class="slot free" data-slotadd="${tier}" data-cat="${cat || ''}" data-mon="${m}">+ 비어 있음</button>` : '<div class="slot free">비어 있음</div>');
+      const cells = (tier, cat, m, n) => { const got = active.filter(s => (s.tier || 'premium') === tier && (cat ? s.slot === cat : true) && (tier === 'premium' ? s.start.slice(0, 7) === m : inMon(s, m))); return Array.from({ length: n }, (_, i) => cell(got[i], tier, cat, m)); };
+      const head = (n, label) => `<tr><th></th>${mons.map((m, i) => `<th colspan="${n}" class="${i ? 'hm' : ''}">${+m.slice(5)}월${label ? ' ' + label : ''}</th>`).join('')}</tr>`;
+      setHero({ acts: heroActs });
+      v.innerHTML = `<div class="card"><h3>상품 칸 <span class="sub">카테고리당 3칸 · 달마다 · ${won(SP_RATE.basic.now)}/월</span></h3>
+          <table class="slots">${head(3)}<tbody class="st">${Object.entries(CAT).map(([k, n], i) => `<tr style="--i:${i}"><td class="cat">${esc(n)}</td>${mons.map((m, j) => cells('basic', k, m, 3).map(c => `<td class="${j ? 'hm' : ''}">${c}</td>`).join('')).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="grid g2">
+          <div class="card"><h3>추천 띠 <span class="sub">카테고리당 1칸 · ${won(SP_RATE.standard.now)}/월</span></h3><table class="slots">${head(1)}<tbody class="st">${Object.entries(CAT).map(([k, n], i) => `<tr style="--i:${i}"><td class="cat">${esc(n)}</td>${mons.map((m, j) => `<td class="${j ? 'hm' : ''}">${cells('standard', k, m, 1)[0]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+          <div class="card"><h3>스폰서 글 <span class="sub">한 달에 새 글 2편까지 · 시작한 달 기준</span></h3><table class="slots">${head(2)}<tbody><tr><td class="cat">전체</td>${mons.map((m, j) => cells('premium', '', m, 2).map(c => `<td class="${j ? 'hm' : ''}">${c}</td>`).join('')).join('')}</tr></tbody></table>
+            <p class="muted" style="font-size:13px">글이 너무 많으면 사이트가 광고판처럼 보여서 한 달 2편으로 묶어요.</p></div>
+        </div>
+        <p class="muted" style="font-size:13px;margin:0"><span class="slot used lg">검은 칸</span> 게시 승인, <span class="slot hold lg">분홍 칸</span> 견적·입금 대기로 잡아 둔 자리예요. 빈 칸을 누르면 그 자리로 스폰서 추가 창이 열려요.</p>`;
+      bindHero();
+      $$('[data-slotadd]', v).forEach(b => b.onclick = () => spWizard(l, { tier: b.dataset.slotadd, slot: b.dataset.cat, start: b.dataset.mon === t.slice(0, 7) ? t : b.dataset.mon + '-01' }));
+      return;
+    }
+    if (mode === 'rate') {
+      const guide = ['[또래픽 광고 안내]', ...['premium', 'standard', 'basic'].map(k => { const r = SP_RATE[k]; return `\n${SP_TIER[k][0]} · ${won(r.now)} / ${r.unit}${r.list !== r.now ? ` (런칭가, 정가 ${won(r.list)})` : ''} · ${r.limit}\n${r.inc.map(x => '- ' + x).join('\n')}\n${r.give}`; }), '', ...SP_RULES.map(([a, b]) => `${a}: ${b}`)].join('\n');
+      setHero({ acts: `<button type="button" class="btn" id="spGuide">광고주용 안내 복사</button>` });
+      v.innerHTML = `<div class="rate st">${['premium', 'standard', 'basic'].map((k, i) => { const r = SP_RATE[k]; return `<div class="prod ${k === 'premium' ? 'main' : ''}" style="--i:${i}"><div class="row" style="gap:8px">${k === 'premium' ? '<span class="tag">주력</span>' : ''}<span class="muted">${esc(r.limit)}</span></div><h4>${esc(SP_TIER[k][0])}</h4><div class="pr"><strong>${won(r.now)}</strong><span class="muted">/ ${esc(r.unit)}</span>${r.list !== r.now ? `<s>${won(r.list)}</s><span class="tag warn">런칭가</span>` : ''}</div><ul>${r.inc.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="give">${esc(r.give)}</div></div>`; }).join('')}</div>
+        <div class="grid g2">
+          <div class="card"><h3>규칙</h3><div class="kv2 st">${SP_RULES.map(([a, b], i) => `<div style="--i:${i}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div></div>
+          <div class="card"><h3>왜 이 가격인지</h3><div class="kv2">${[['지금 트래픽', '노출 1,000번당 가격(CPM)으로 치면 한 달 몇천 원이라, 노출이 아니라 칸·글 단위 정액으로 팔아요.'], ['스폰서 글', '글을 써 주고 6개월 남는 값이라 노출과 따로 봐요. 원고를 받으면 제작비만큼 빼요.'], ['칸·띠', '지금 숫자로는 비싸게 못 받아서 런칭가로 반값이에요. 방문이 늘면 정한 기준대로 올려요.'], ['칸 수 제한', '자리를 정해 두면 가격을 지키기 쉽고 사이트도 안 어지러워요.']].map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
+            <p class="muted" style="font-size:12px">가격은 어드민 코드(SP_RATE)에 들어 있어요. 바꾸려면 업무 보드에 적어 주세요.</p></div>
+        </div>`;
+      $('#spGuide').onclick = () => navigator.clipboard.writeText(guide).then(() => toast('광고주용 안내를 복사했어요'), () => openDrawer(`<h2>광고주용 안내</h2><textarea rows="24" style="width:100%">${esc(guide)}</textarea>`));
+      return;
+    }
   };
 
   VIEWS.ads = async v => {
@@ -1149,21 +1408,18 @@
   // 모바일 개선 (2026-11-03): 팝업에 ✕ 닫기 버튼, 뒤로가기로 닫기
   function openDrawer(html, opt = {}) { $('#drawer').classList.toggle('modal', !!opt.modal); $('#drawerPanel').innerHTML = '<button type="button" class="dr-x" data-close aria-label="닫기">✕</button>' + html; if ($('#drawer').hidden) { $('#drawer').hidden = false; try { history.pushState({ tpDrawer: 1 }, ''); } catch {} } }
   function closeDrawer() { if ($('#drawer').hidden) return; $('#drawer').hidden = true; if (history.state && history.state.tpDrawer) history.back(); }
-  addEventListener('popstate', () => { if (!$('#drawer').hidden) $('#drawer').hidden = true; setSide(false); });
+  addEventListener('popstate', () => { if (!$('#drawer').hidden) $('#drawer').hidden = true; });
   $('#drawer').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDrawer(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
-  $('#rangeSeg').onclick = e => { const b = e.target.closest('[data-days]'); if (!b) return; S.days = +b.dataset.days; $$('#rangeSeg button').forEach(x => x.classList.toggle('on', x === b)); route(); };
-  $('#demoToggle').onchange = e => { S.demo = e.target.checked; route(); };
-  // 데모 포함 끔 (2026-11-02): 체크 해제 + 토글 숨김
-  (() => { const dt = $('#demoToggle'); if (dt) { dt.checked = false; const lb = dt.closest('label'); if (lb) lb.hidden = true; else dt.hidden = true; } })();
-  // 모바일 메뉴 (2026-11-03): ✕ 닫기 버튼 + 바깥 누르면 닫힘 + 메뉴 고르면 닫힘
-  const sideBg = document.createElement('div'); sideBg.className = 'side-bg'; document.body.appendChild(sideBg);
-  const sideX = document.createElement('button'); sideX.type = 'button'; sideX.className = 'side-x'; sideX.setAttribute('aria-label', '메뉴 닫기'); sideX.textContent = '✕'; $('#side').prepend(sideX);
-  function setSide(on) { $('#side').classList.toggle('open', !!on); sideBg.classList.toggle('on', !!on); }
-  $('#menuBtn').onclick = () => setSide(!$('#side').classList.contains('open'));
-  sideX.onclick = () => setSide(false); sideBg.onclick = () => setSide(false);
-  $('#nav').addEventListener('click', e => { if (e.target.closest('a')) setSide(false); });
-  $('#themeToggle').onclick = () => { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; localStorage.setItem('tp_admin_theme', n); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') { closeDrawer(); $('#avMenu').hidden = true; } });
+  // 기간 (홈·분석 제목 띠 오른쪽)
+  $('#hero').addEventListener('click', e => { const b = e.target.closest('#rangeSeg [data-days]'); if (!b) return; S.days = +b.dataset.days; route(); });
+  // 내 메뉴: 계정·사이트 설정·어두운 화면·로그아웃
+  $('#avBtn').onclick = e => { e.stopPropagation(); const m = $('#avMenu'); m.hidden = !m.hidden; $('#avBtn').setAttribute('aria-expanded', String(!m.hidden)); };
+  document.addEventListener('click', e => { if (!e.target.closest('#avMenu')) $('#avMenu').hidden = true; });
+  $('#avMenu').addEventListener('click', async e => {
+    if (e.target.closest('[data-theme-t]')) { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; localStorage.setItem('tp_admin_theme', n); $('#avMenu').hidden = true; }
+    if (e.target.closest('#logout')) { await POST('/api/admin/logout'); location.reload(); }
+  });
 
   function showLogin() { $('#app').hidden = true; $('#login').hidden = false; }
   $('#loginForm').onsubmit = async e => {
@@ -1178,9 +1434,9 @@
   async function start() {
     S.me = await GET('/api/admin/me');
     $('#login').hidden = true; $('#app').hidden = false;
-    $('#me').innerHTML = `<span class="av">${esc(S.me.name.slice(0, 1))}</span><div><b>${esc(S.me.name)}</b><small>${esc(S.me.roleLabel)}${STATIC && !STATIC.__fb ? ' · 정적 데모' : ''}</small></div>${STATIC && !STATIC.__fb ? '' : '<button class="btn sm" id="logout">로그아웃</button>'}`;
-    $('#logout') && ($('#logout').onclick = async () => { await POST('/api/admin/logout'); location.reload(); });
-    renderNav(); route();
+    $('#avBtn').textContent = S.me.name.slice(0, 1);
+    $('#avMenu').innerHTML = `<small><b>${esc(S.me.name)}</b>${esc(S.me.roleLabel)}${STATIC && !STATIC.__fb ? ' · 정적 데모' : ''}</small>${can('dashboard') ? '<a href="#/org">계정</a>' : ''}${can('settings') ? '<a href="#/settings">사이트 설정</a>' : ''}<button type="button" data-theme-t>어두운 화면 켜기·끄기</button>${STATIC && !STATIC.__fb ? '' : '<button type="button" id="logout">로그아웃</button>'}`;
+    route();
   }
   start().catch(() => showLogin());
 })();

@@ -124,6 +124,14 @@
     const srch = cur.filter(e => e.t === 'search' && e.q);
     const sFrom = {}; cur.forEach(e => { const f = (/^from=(\S+)/.exec(e.ref || '') || [])[1]; if (f && e.sid) sFrom[e.sid] = f; });
     const byFrom = Object.entries(groupBy(cur.filter(e => sFrom[e.sid]), e => sFrom[e.sid])).map(([k, l]) => ({ k, sessions: new Set(l.map(e => e.sid)).size, pageviews: cnt(l, e => e.t === 'pageview'), views: cnt(l, e => e.t === 'view'), clicks: cnt(l, e => e.t === 'click') })).sort((a, b) => b.sessions - a.sessions);
+    // 유입 경로 (2027-01-02): 방문마다 첫 기록의 ref → 검색·AI 답변·SNS 등 (sponsor-slot.js channelOf + 링크 ?from= 표시)
+    const FROM_SNS = { th: '스레드', ig: '인스타그램', blog: '블로그', yt: '유튜브' }, chOf = window.TPSlot && window.TPSlot.channelOf, sCh = {};
+    const chName = ref => { const c = chOf(ref || ''), f = (/^from=(\S+)/.exec(ref || '') || [])[1] || '', h = ((/https?:\/\/([^/\s:]+)/.exec(ref || '') || [])[1] || '').toLowerCase();
+      if (FROM_SNS[f] && c.kind !== 'ai' && c.kind !== 'search') return { name: FROM_SNS[f], kind: 'sns' };
+      if (/(^|\.)threads\.(net|com)$/.test(h)) return { name: '스레드', kind: 'sns' }; if (/(^|\.)instagram\.com$/.test(h)) return { name: '인스타그램', kind: 'sns' };
+      if (c.name === '네이버 블로그·카페 등') return { name: c.name, kind: 'sns' }; return c; };
+    if (chOf) cur.filter(e => (e.t === 'pageview') && e.sid).sort((a, b) => a.ts - b.ts).forEach(e => { if (!sCh[e.sid]) sCh[e.sid] = chName(e.ref); });
+    const byChannel = chOf ? Object.entries(groupBy(cur.filter(e => sCh[e.sid]), e => sCh[e.sid].name)).map(([k, l]) => ({ k, kind: sCh[l[0].sid].kind, sessions: new Set(l.map(e => e.sid)).size, views: cnt(l, e => e.t === 'view'), clicks: cnt(l, e => e.t === 'click'), sp: cnt(l, e => e.t === 'pageview' && /^sp:/.test(e.slot || '')), ad: cnt(l, e => e.t === 'ad_click') })).sort((a, b) => b.sessions - a.sessions) : null;
     const topSearches = Object.entries(groupBy(srch, e => e.q)).map(([k, l]) => ({ k, n: l.length, avg_results: +(l.reduce((s, e) => s + (e.n || 0), 0) / l.length).toFixed(1), zero: cnt(l, e => !e.n) })).sort((a, b) => b.n - a.n).slice(0, 12);
     const zeroSearches = topSearches.filter(s => s.zero).map(s => ({ k: s.k, n: s.zero })).slice(0, 8);
     const tasks = await tasksList();
@@ -134,7 +142,7 @@
       range: { days, from: new Date(from).toISOString() },
       cur: { ...kpi(cur), ...revSum(revenue.filter(r => r.date >= fromD)) }, prev: { ...kpi(prev), ...revSum(revenue.filter(r => r.date >= prevD && r.date < fromD)) },
       daily, revDaily: revenue.filter(r => r.date >= fromD).map(r => ({ d: r.date, channel: r.channel, commission: +r.commission || 0, orders: +r.orders || 0, gmv: +r.gmv || 0, clicks: +r.clicks || 0 })),
-      bySource, byAge, byCategory, byDevice, heat, topProducts, topSearches, zeroSearches, byFrom,
+      bySource, byAge, byCategory, byDevice, heat, topProducts, topSearches, zeroSearches, byFrom, byChannel,
       funnel: { s1: uniq(cur, e => e.t === 'pageview'), s2: uniq(cur, e => e.t === 'view'), s3: uniq(cur, e => e.t === 'click') },
       catalog: { total: P.length, active: P.length, hidden: 0, affiliate: cnt(P, p => /link\.coupang\.com/.test(p.go || '')), stale: 0, noimg: cnt(P, p => !p.image) },
       bySourceCatalog: Object.values(SRC).map(s => ({ k: s.code, name: s.name, color: s.color, n: cnt(P, p => p.source === s.code) })),
